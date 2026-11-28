@@ -54,7 +54,7 @@ try {
       const schedule = window.setTimeout.bind(window);
       window.setTimeout = (callback, delay, ...args) => {
         const timer = schedule(callback, delay, ...args);
-        if (typeof callback === "function" && callback.name === "updateMessage") {
+        if (typeof callback === "function" && (callback.name === "updateMessage" || callback.toString().includes("updateMessage()"))) {
           window.__messageTimer = timer;
           if (window.__pauseMessageTypewriter) window.clearTimeout(timer);
         }
@@ -306,7 +306,7 @@ try {
     const context = await browser.newContext({ viewport: { width, height: 1000 } });
     await context.route("**/*", async (route) => {
       const url = new URL(route.request().url());
-      if (url.origin === server.origin && ["/admin/", "/admin/blog-preview.html"].includes(url.pathname)) {
+      if (url.origin === server.origin && ["/admin/"].includes(url.pathname)) {
         const response = await route.fetch();
         return route.fulfill({
           response,
@@ -639,8 +639,14 @@ try {
       window.BITS_ADMIN_SHELL.showSubsection("blog", "posts");
     });
     await page.waitForFunction(() => window.BITS_ADMIN_SHELL.route === "blog");
+    await page.evaluate(() => {
+      window.__nativeOpen = window.open;
+      window.open = url => { window.__openedWriter = url; return { closed: true }; };
+    });
     await page.locator("#blog-post-new").click();
-    assert.equal(await page.locator("#blog-post-form").isVisible(), true, "New post opens the editor subsection before focusing it");
+    assert.equal(await page.evaluate(() => window.__openedWriter), "/admin/blog-writer/", "New posts open the visual writer directly");
+    assert.equal(await page.locator("#blog-post-form").count(), 0);
+    await page.evaluate(() => { window.open = window.__nativeOpen; });
     await page.evaluate(() => {
       window.BITS_ADMIN_SHELL.navigate("messages");
       window.BITS_ADMIN_SHELL.showSubsection("messages", "messages");
@@ -693,27 +699,26 @@ try {
       { chord: "x", shift: true, before: "~~", after: "~~", tag: "s" },
       { chord: "c", shift: true, before: "`", after: "`", tag: "code" },
     ];
-    async function testFormattingShortcuts(selector, preview, cases, messages = false) {
+    async function testFormattingShortcuts(selector, preview, cases) {
       for (const modifier of ["Control", "Meta"]) {
         for (const scenario of cases) {
           const field = page.locator(selector);
           await field.fill("Before selected after");
           await field.evaluate(node => { node.focus(); node.setSelectionRange(7, 15); });
-          if (messages) await page.locator("#message-markup").uncheck();
+          await page.locator("#message-markup").uncheck();
           await field.press(`${modifier}+${scenario.shift ? "Shift+" : ""}${scenario.chord}`);
           assert.equal(await field.inputValue(), `Before ${scenario.before}selected${scenario.after} after`);
-          const rendered = messages ? page.locator(`${preview} ${scenario.tag}`)
-            : page.frameLocator("#blog-preview-frame").locator(`${preview} ${scenario.tag}`);
+          const rendered = page.locator(`${preview} ${scenario.tag}`);
           assert.equal(await rendered.textContent(), "selected");
           assert.equal(await field.evaluate(node => node.value.slice(node.selectionStart, node.selectionEnd)), "selected");
-          if (messages) assert.equal(await page.locator("#message-markup").isChecked(), true);
+          assert.equal(await page.locator("#message-markup").isChecked(), true);
         }
       }
       await page.locator(selector).fill("");
       await page.locator(selector).press("Control+b");
-      assert.equal(await page.locator(selector).inputValue(), messages ? "**words**" : "**text**");
+      assert.equal(await page.locator(selector).inputValue(), "**words**");
     }
-    await testFormattingShortcuts("#message-text", "#message-preview", shortcutCases, true);
+    await testFormattingShortcuts("#message-text", "#message-preview", shortcutCases);
     await page.locator("#message-text").fill("x".repeat(2000));
     await page.locator("#message-text").press("Control+b");
     assert.equal((await page.locator("#message-text").inputValue()).length, 2000);
@@ -762,7 +767,7 @@ try {
     assert.equal(await page.locator("#message-preview").textContent(), "Sample", "Combined toolbar styles leave no markup delimiters behind");
     const fonts = await page.evaluate(() => Object.keys(window.BITS_MARKDOWN.fonts));
     assert.equal(fonts.length, 24);
-    for (const selector of ["#message-markup-font", "#blog-format-font"]) {
+    for (const selector of ["#message-markup-font"]) {
       assert.deepEqual(await page.locator(`${selector} option`).evaluateAll(options => options.map(option => option.value)),
         ["", ...fonts, "custom"], `${selector} uses the shared supported font list and Custom option`);
     }
@@ -1119,306 +1124,9 @@ try {
       window.BITS_ADMIN_SHELL.navigate("blog");
       window.BITS_ADMIN_SHELL.showSubsection("blog", "posts");
     });
-    await page.locator("#blog-post-new").click();
-    assert.equal(await page.locator("#blog-custom-font").isVisible(), false);
-    assert.equal(await page.locator("#blog-preview-panel").isVisible(), false);
-    assert.equal(await page.locator("#blog-preview-frame").getAttribute("src"), null);
-    assert.equal(await page.locator("#blog-preview-frame").getAttribute("srcdoc"), null);
-    const initialPreviewPreferences = await page.evaluate(() => ({ ...localStorage }));
-    await page.locator("#blog-post-markdown").fill("Hidden draft **body**");
-    await context.route("**/admin/blog-preview.html", route => route.fulfill({
-      status: 503, body: "Temporarily unavailable",
-    }), { times: 1 });
-    await page.locator("#blog-preview-toggle").click();
-    await page.waitForFunction(() => document.querySelector("#blog-preview-status").textContent.includes("Preview could not load"));
-    assert.equal(await page.locator("#blog-post-markdown").inputValue(), "Hidden draft **body**", "Preview load errors preserve the draft");
-    await page.locator("#blog-preview-toggle").click();
-    await page.locator("#blog-preview-toggle").click();
-    await page.waitForFunction(() => document.querySelector("#blog-preview-theme").options.length > 0);
-    const blogPreview = page.frameLocator("#blog-preview-frame");
-    assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), initialPreviewPreferences, "Loading preview does not modify saved preferences");
-    assert.equal(await blogPreview.locator("#blog-markdown-preview strong").textContent(), "body");
-    const blogWidth = await blogPreview.locator(".blog-shell").evaluate(shell => ({
-      width: shell.getBoundingClientRect().width,
-      available: document.documentElement.clientWidth,
-    }));
-    assert.ok(Math.abs(blogWidth.width - Math.min(1280, blogWidth.available - 32)) <= 2,
-      "Default blog preview uses the wider responsive shell");
-    await page.locator("#blog-post-markdown").fill("Body text fills the panel.\n\n> First line\n> Second line\n>\n> Fourth line");
-    const bodyWidth = await blogPreview.locator("#blog-markdown-preview > p").evaluate(paragraph => ({
-      width: paragraph.getBoundingClientRect().width,
-      available: paragraph.parentElement.getBoundingClientRect().width,
-    }));
-    assert.ok(Math.abs(bodyWidth.width - bodyWidth.available) <= 2, "Article paragraphs fill the entire content width");
-    assert.equal(await blogPreview.locator("blockquote br").count(), 3);
-    await page.locator("#blog-post-markdown").fill("Before [a linked phrase that is deliberately long enough to wrap across multiple lines in a narrow paragraph](https://example.test/inline) after.");
-    const inlineLink = await blogPreview.locator("#blog-markdown-preview a").evaluate(link => {
-      link.parentElement.style.width = "180px";
-      const range = document.createRange();
-      range.selectNodeContents(link);
-      return { display: getComputedStyle(link).display,
-        lines: new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size,
-        paragraph: link.parentElement.textContent };
-    });
-    assert.equal(inlineLink.display, "inline");
-    assert.ok(inlineLink.lines > 1, "Long links wrap within a paragraph instead of moving as a single box");
-    assert.match(inlineLink.paragraph, /^Before .* after\.$/);
-    await blogPreview.locator("#blog-markdown-preview p").evaluate(paragraph => paragraph.style.removeProperty("width"));
-    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: server.origin });
-    const pastedHtml = '<p><strong>Bold</strong> <span style="font-style:italic;color:rgb(85,57,204)">Color</span><br>Next</p><blockquote><p>Quoted <u>words</u><br>continued</p></blockquote>';
-    await page.evaluate(async html => navigator.clipboard.write([new ClipboardItem({
-      "text/html": new Blob([html], { type: "text/html" }),
-      "text/plain": new Blob(["Bold Color\nNext\nQuoted words\ncontinued"], { type: "text/plain" }),
-    })]), pastedHtml);
-    await page.locator("#blog-post-markdown").fill("Before replace after");
-    await page.locator("#blog-post-markdown").evaluate(field => {
-      field.focus();
-      field.setSelectionRange(7, 14);
-    });
-    await page.locator("#blog-post-markdown").press("Control+v");
-    assert.match(await page.locator("#blog-post-markdown").inputValue(), /^Before \*\*Bold\*\*/);
-    assert.match(await page.locator("#blog-post-markdown").inputValue(), / after$/);
-    assert.equal(await blogPreview.locator("#blog-markdown-preview strong").textContent(), "Bold");
-    assert.equal(await blogPreview.locator("#blog-markdown-preview .blog-text-color-custom em").textContent(), "Color");
-    assert.equal(await blogPreview.locator("#blog-markdown-preview blockquote u").textContent(), "words");
-    assert.equal(await blogPreview.locator("#blog-markdown-preview br").count(), 2);
-    await page.locator("#blog-post-markdown").fill("");
-    await page.locator("#blog-post-markdown").press("Control+Shift+v");
-    assert.equal(await page.locator("#blog-post-markdown").inputValue(), "Bold Color\nNext\nQuoted words\ncontinued");
-    await page.evaluate(async () => navigator.clipboard.writeText("**Existing Markdown**\n<br>\nplain"));
-    await page.locator("#blog-post-markdown").fill("");
-    await page.locator("#blog-post-markdown").press("Control+v");
-    assert.equal(await page.locator("#blog-post-markdown").inputValue(), "**Existing Markdown**\n<br>\nplain");
-    await page.locator("#blog-preview-toggle").click();
-    const acceptedPaste = await page.locator("#blog-post-markdown").evaluate(field => {
-      field.value = "x".repeat(field.maxLength - 9);
-      field.setSelectionRange(field.value.length, field.value.length);
-      const data = new DataTransfer();
-      data.setData("text/html", "<b>Extra</b>");
-      field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-      return { length: field.value.length, ending: field.value.slice(-9) };
-    });
-    assert.equal(acceptedPaste.length, 200000);
-    assert.equal(acceptedPaste.ending, "**Extra**");
-    const rejectedPaste = await page.locator("#blog-post-markdown").evaluate(field => {
-      field.value = "x".repeat(field.maxLength);
-      field.setSelectionRange(0, 0);
-      const data = new DataTransfer();
-      data.setData("text/html", "<b>Extra</b>");
-      const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
-      field.dispatchEvent(event);
-      return { prevented: event.defaultPrevented, value: field.value,
-        status: document.querySelector("#blog-admin-status").textContent };
-    });
-    assert.equal(rejectedPaste.prevented, true);
-    assert.equal(rejectedPaste.value, "x".repeat(200000));
-    assert.match(rejectedPaste.status, /200,000-character post limit/);
-    await page.locator("#blog-post-markdown").fill("Small draft");
-    await page.locator("#blog-preview-toggle").click();
-    await testFormattingShortcuts("#blog-post-markdown", "#blog-markdown-preview",
-      [...shortcutCases, { chord: "h", shift: true, before: "==", after: "==", tag: "mark" }]);
-    for (const modifier of ["Control", "Meta"]) {
-      await page.locator("#blog-post-markdown").fill("Before selected after");
-      await page.locator("#blog-post-markdown").evaluate(field => { field.focus(); field.setSelectionRange(7, 15); });
-      promptAnswer = "https://example.test/shortcut";
-      await page.locator("#blog-post-markdown").press(`${modifier}+k`);
-      promptAnswer = undefined;
-      assert.equal(await page.locator("#blog-post-markdown").inputValue(), "Before [selected](https://example.test/shortcut) after");
-      assert.equal(await blogPreview.locator("#blog-markdown-preview a").textContent(), "selected");
-    }
-    await page.locator("#blog-post-form textarea[name=excerpt]").fill("Plain text");
-    await page.locator("#blog-post-form textarea[name=excerpt]").press("Control+b");
-    assert.equal(await page.locator("#blog-post-form textarea[name=excerpt]").inputValue(), "Plain text");
-    await page.locator("#blog-post-markdown").fill("Blog font sample");
-    await page.locator("#blog-post-markdown").evaluate(field => field.select());
-    await page.locator("#blog-format-font").selectOption("custom");
-    await page.locator("#blog-custom-font-family").fill("url(https://example.test/font)");
-    await page.locator("#blog-custom-font-apply").click();
-    assert.equal(await page.locator("#blog-post-markdown").inputValue(), "Blog font sample");
-    assert.ok((await page.locator("#blog-custom-font-status").textContent()).includes("Enter font names"));
-    await page.locator("#blog-custom-font-family").fill("Aptos Display, Arial, sans-serif");
-    await page.locator("#blog-custom-font-family").press("Enter");
-    assert.equal(await page.locator("#blog-post-markdown").inputValue(), `{{font:custom:${customFamily}|Blog font sample}}`);
-    assert.equal(await blogPreview.locator("#blog-markdown-preview .blog-text-font-custom").textContent(), "Blog font sample");
-    assert.equal(await blogPreview.locator("#blog-markdown-preview .blog-text-font-custom").evaluate(element => element.style.fontFamily), serializedCustomFamily);
-    await assertNoOverflow(`${width}px custom blog font controls`);
-    await page.locator("#blog-custom-font-cancel").click();
-    assert.equal(await page.locator("#blog-custom-font").isVisible(), false);
-    assert.equal(await page.locator("#blog-post-markdown").evaluate(field => document.activeElement === field), true);
-    await page.locator("#blog-post-markdown").fill("Before colored text after");
-    await page.locator("#blog-post-markdown").evaluate(field => field.setSelectionRange(7, 19));
-    assert.equal(await page.locator("#blog-custom-color").isVisible(), false);
-    await page.locator("#blog-format-color").selectOption("custom");
-    await page.locator("#blog-custom-color-value").fill("#ggg");
-    await page.locator("#blog-custom-color-apply").click();
-    assert.equal(await page.locator("#blog-post-markdown").inputValue(), "Before colored text after");
-    assert.match(await page.locator("#blog-custom-color-status").textContent(), /optionally prefixed with #/);
-    await page.locator("#blog-custom-color-value").fill("F80");
-    await page.locator("#blog-custom-color-apply").click();
-    assert.equal(await page.locator("#blog-post-markdown").inputValue(), "Before {{color:#f80|colored text}} after");
-    assert.equal(await blogPreview.locator("#blog-markdown-preview .blog-text-color-custom").textContent(), "colored text");
-    assert.equal(await blogPreview.locator("#blog-markdown-preview .blog-text-color-custom").evaluate(element => getComputedStyle(element).color), "rgb(255, 136, 0)");
-    await assertNoOverflow(`${width}px custom blog color controls`);
-    assert.equal(await page.locator("#blog-custom-color").isVisible(), true);
-    await page.locator("#blog-custom-color-cancel").click();
-    assert.equal(await page.locator("#blog-custom-color").isVisible(), false);
-    assert.equal(await page.locator("#blog-post-markdown").evaluate(field => document.activeElement === field), true);
-    await page.locator("#blog-post-markdown").fill("Before editable text after");
-    await page.locator("#blog-post-markdown").evaluate(field => { field.focus(); field.setSelectionRange(7, 20); });
-    await page.locator("#blog-format-color").selectOption("blue");
-    assert.equal(await page.locator("#blog-post-markdown").inputValue(), "Before {{color:blue|editable text}} after");
-    await page.locator("#blog-format-color").selectOption("custom");
-    await page.locator("#blog-custom-color-value").fill("5539CC");
-    await page.locator("#blog-custom-color-apply").click();
-    assert.equal(await page.locator("#blog-post-markdown").inputValue(), "Before {{color:blue|{{color:#5539cc|editable text}}}} after");
-    assert.equal(await blogPreview.locator("#blog-markdown-preview .blog-text-color-custom").textContent(), "editable text");
-    assert.equal(await blogPreview.locator("#blog-markdown-preview .blog-text-color-custom").evaluate(element => getComputedStyle(element).color), "rgb(85, 57, 204)");
-    const preferencesBefore = await page.evaluate(() => ({ ...localStorage }));
-    const previewPicker = page.locator("#blog-preview-panel .theme-picker");
-    assert.equal(await page.locator("#blog-preview-theme").isVisible(), false);
-    assert.equal(await page.locator("#blog-preview-variant").isVisible(), false);
-    const adminThemeBefore = await page.locator("html").getAttribute("data-interface-theme");
-    await page.locator("#blog-post-form input[name=title]").fill("Unsaved preview title");
-    await page.locator("#blog-post-form textarea[name=excerpt]").fill("Unsaved excerpt");
-    assert.equal(await blogPreview.locator("#blog-preview-title").textContent(), "Unsaved preview title");
-    assert.equal(await blogPreview.locator("#blog-preview-excerpt").textContent(), "Unsaved excerpt");
-    const previewThemes = await page.locator("#blog-preview-theme option").evaluateAll(options => options.map(option => option.value));
-    assert.ok(previewThemes.includes("christmas"), "Out-of-season themes are available in preview");
-    for (const theme of previewThemes) {
-      await page.locator("#blog-preview-theme").selectOption(theme, { force: true });
-      assert.equal(await blogPreview.locator("html").getAttribute("data-interface-theme"), theme);
-      assert.equal(await blogPreview.locator("#blog-markdown-preview .blog-text-color-custom").textContent(), "editable text");
-      const variants = await page.locator("#blog-preview-variant option").evaluateAll(options => options.map(option => option.value).filter(Boolean));
-      for (const variant of variants) {
-        await page.locator("#blog-preview-variant").selectOption(variant, { force: true });
-        assert.equal(await blogPreview.locator("html").getAttribute("data-theme-variant"), variant);
-      }
-      const themeStyles = await blogPreview.locator("html").evaluate(root => {
-        const theme = window.BITS_THEME_PREFERENCE.getTheme(root.dataset.interfaceTheme);
-        const stylesheet = document.querySelector("#bits-theme-stylesheet");
-        return { requiresStyles: Boolean(theme.stylesheet || theme.experimental),
-          stylesheet: stylesheet?.getAttribute("href") ?? "",
-          id: typeof theme.stylesheet === "string" ? theme.stylesheet : theme.id };
-      });
-      assert.equal(Boolean(themeStyles.stylesheet), themeStyles.requiresStyles);
-      if (themeStyles.requiresStyles) assert.ok(themeStyles.stylesheet.includes(`/layouts/${themeStyles.id}.css`));
-    }
-    await chooseTheme(page, previewPicker, "aero-glass", "rose");
-    assert.match(await previewPicker.locator(":scope > summary").textContent(), /Windows \/ AERO GLASS \/ ROSE/);
-    await page.locator("#blog-preview-scheme").selectOption("light");
-    assert.equal(await blogPreview.locator("html").getAttribute("data-theme-variant"), "rose");
-    assert.equal(await blogPreview.locator("html").getAttribute("data-color-scheme"), "light");
-    await chooseTheme(page, previewPicker, "terminal");
-    assert.equal(await page.locator("#blog-preview-scheme").isDisabled(), true);
-    assert.equal(await blogPreview.locator("html").getAttribute("data-color-scheme"), "dark");
-    await chooseTheme(page, previewPicker, "html");
-    assert.equal(await page.locator("#blog-preview-variant").isDisabled(), true);
-    assert.equal(await blogPreview.locator("html").getAttribute("data-color-scheme"), "light");
-    assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), preferencesBefore, "Preview does not persist appearance choices");
-    assert.equal(await page.locator("html").getAttribute("data-interface-theme"), adminThemeBefore);
-    assert.equal(await blogPreview.locator("#bits-layout-runtime").count(), 0, "Preview never loads experimental desktop runtimes");
-    await page.locator("#blog-preview-toggle").click();
-    assert.equal(await page.locator("#blog-preview-panel").isVisible(), false);
-    const hiddenPreviewText = await blogPreview.locator("#blog-markdown-preview").textContent();
-    await page.locator("#blog-post-markdown").fill("Changed while hidden");
-    assert.equal(await blogPreview.locator("#blog-markdown-preview").textContent(), hiddenPreviewText);
-    await page.locator("#blog-preview-toggle").click();
-    assert.equal(await blogPreview.locator("#blog-markdown-preview").textContent(), "Changed while hidden");
-    await assertNoOverflow(`${width}px blog themed preview`);
-    const blogViolations = await page.evaluate(async () => (await axe.run(document.querySelector("#blog-post-form"), {
-      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] },
-    })).violations.map(violation => ({ id: violation.id, targets: violation.nodes.map(node => node.target) })));
-    assert.deepEqual(blogViolations, [], `${width}px blog editor accessibility`);
-    await page.locator("#blog-format-color").selectOption("custom");
-    await page.evaluate(() => window.BITS_ADMIN_SHELL.showSubsection("blog", "posts"));
-    await page.locator("#blog-post-new").click();
-    assert.equal(await page.locator("#blog-custom-color").isVisible(), false);
-    assert.equal(await page.locator("#blog-custom-color-value").inputValue(), "");
-    assert.equal(await page.locator("#blog-preview-panel").isVisible(), false);
-    const longPost = Array.from({ length: 150 }, (_, index) => `Paragraph ${index}: selected words and more text.`).join("\n\n");
-    const editorGeometry = await page.locator("#blog-post-markdown").evaluate(field => {
-      const workspace = field.closest(".blog-admin-workspace");
-      return { width: field.getBoundingClientRect().width,
-        workspaceWidth: workspace.getBoundingClientRect().width,
-        resize: getComputedStyle(field).resize,
-        toolbarParent: workspace.querySelector(".blog-format-toolbar").parentElement === workspace };
-    });
-    assert.ok(Math.abs(editorGeometry.width - editorGeometry.workspaceWidth) <= 2, "Textarea takes the full editor width");
-    assert.equal(editorGeometry.resize, "vertical");
-    assert.equal(editorGeometry.toolbarParent, true);
-    await page.locator("#blog-post-markdown").evaluate(field => { field.style.height = "1600px"; });
-    await page.locator(".blog-format-toolbar").evaluate(async toolbar => {
-      toolbar.scrollIntoView({ block: "start" });
-      window.scrollBy(0, 160);
-      await new Promise(requestAnimationFrame);
-    });
-    const sticky = await page.locator(".blog-format-toolbar").evaluate(toolbar => ({
-      top: toolbar.getBoundingClientRect().top, bottom: toolbar.getBoundingClientRect().bottom,
-      position: getComputedStyle(toolbar).position,
-      suiteBottom: document.querySelector(".ac-suitebar").getBoundingClientRect().bottom,
-      editorBottom: document.querySelector("#blog-post-markdown").getBoundingClientRect().bottom,
-      viewport: innerHeight,
-    }));
-    assert.equal(sticky.position, "sticky");
-    assert.ok(Math.abs(sticky.top - sticky.suiteBottom) <= 2, `Toolbar remains below suite bar: ${JSON.stringify(sticky)}`);
-    assert.ok(sticky.bottom < sticky.viewport && sticky.editorBottom > sticky.viewport, "Toolbar visible while scrolling a tall editor");
-    await page.locator("#blog-post-markdown").evaluate(field => { field.style.removeProperty("height"); });
-    const scrollCases = [
-      { selector: '[data-blog-format="bold"]', kind: "button", expected: "**selected words**" },
-      { selector: "#blog-format-color", kind: "select", value: "blue", expected: "{{color:blue|selected words}}" },
-      { selector: "#blog-format-font", kind: "select", value: "serif", expected: "{{font:serif|selected words}}" },
-      { selector: "#blog-format-size", kind: "select", value: "large", expected: "{{size:large|selected words}}" },
-      { selector: "#blog-format-block", kind: "select", value: "quote", expected: "> Paragraph 30:" },
-      { selector: '[data-blog-format="table"]', kind: "button", expected: "| COLUMN 1 | COLUMN 2 |" },
-      { selector: "#blog-custom-color-apply", kind: "custom", expected: "{{color:#5539cc|selected words}}" },
-      { selector: "#blog-post-markdown", kind: "shortcut", value: "b", expected: "**selected words**" },
-    ];
-    for (const scenario of scrollCases) {
-      await page.locator("#blog-post-markdown").fill(longPost);
-      const scroll = await page.evaluate(async ({ selector, kind, value }) => {
-        const field = document.querySelector("#blog-post-markdown");
-        const start = field.value.indexOf("selected words", field.value.indexOf("Paragraph 30:"));
-        field.focus({ preventScroll: true });
-        field.setSelectionRange(start, start + "selected words".length);
-        field.dispatchEvent(new Event("select"));
-        if (kind === "custom") {
-          document.querySelector("#blog-format-color").value = "custom";
-          document.querySelector("#blog-format-color").dispatchEvent(new Event("change"));
-          document.querySelector("#blog-custom-color-value").value = "5539CC";
-        }
-        const control = document.querySelector(selector);
-        control.focus({ preventScroll: true });
-        await new Promise(requestAnimationFrame);
-        field.scrollTop = Math.min(450, field.scrollHeight - field.clientHeight);
-        const ancestors = [];
-        for (let node = field.parentElement; node; node = node.parentElement) {
-          ancestors.push(node);
-        }
-        const before = { top: field.scrollTop, left: field.scrollLeft,
-          ancestors: ancestors.map(node => ({ top: node.scrollTop, left: node.scrollLeft })) };
-        if (kind === "shortcut") {
-          control.dispatchEvent(new KeyboardEvent("keydown", { key: value, ctrlKey: true, cancelable: true }));
-        } else if (kind === "select") {
-          control.value = value;
-          control.dispatchEvent(new Event("change"));
-        } else {
-          control.click();
-        }
-        await new Promise(requestAnimationFrame);
-        await new Promise(requestAnimationFrame);
-        return { before, after: { top: field.scrollTop, left: field.scrollLeft,
-          ancestors: ancestors.map(node => ({ top: node.scrollTop, left: node.scrollLeft })) },
-          text: field.value, selected: field.value.slice(field.selectionStart, field.selectionEnd),
-          focused: document.activeElement === field };
-      }, scenario);
-      assert.ok(scroll.before.top > 0, `${width}px ${scenario.selector}: genuinely scrolled field`);
-      assert.deepEqual(scroll.after, scroll.before, `${width}px ${scenario.selector}: formatting preserves field and page scroll`);
-      assert.ok(scroll.text.includes(scenario.expected), `${width}px ${scenario.selector}: markup applied`);
-      assert.equal(scroll.focused, true);
-      if (scenario.selector !== "#blog-format-block" && scenario.selector !== '[data-blog-format="table"]') {
-        assert.equal(scroll.selected, "selected words");
-      }
-    }
+    assert.equal(await page.locator("#blog-post-markdown").count(), 0);
+    assert.equal(await page.locator("#blog-preview-panel").count(), 0);
+    await assertNoOverflow(`${width}px visual-only post manager`);
     assert.deepEqual(errors, []);
     console.log(`PASS ${width}px Admin: all-module subsections, form preservation/validation, inline/add editors and discard protection, page-only bulk CRUD/cancellation/errors/concurrency, pools, timezone, markup/mistype, accessibility`);
     await context.close();

@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
-import { database } from "./blog-drafts-db-helper.mjs";
+import { database, save as saveDraft } from "./blog-drafts-db-helper.mjs";
 import { startSiteServer } from "./site-server.mjs";
 
-const db = await database();
+const db = await database({ taxonomy: true });
 const postId = "00000000-0000-4000-8000-000000000011";
 await db.exec(`reset role; insert into public.site_blog_posts (id,slug,title,excerpt,body_markdown,published,published_at)
   values ('${postId}','still-live','Still live','Synthetic browser fixture','# Original\\n\\nPublished body.',true,'2026-11-01'); set role authenticated;`);
-const server = await startSiteServer(resolve("."));
+const rootIndex = process.argv.indexOf("--root");
+const server = await startSiteServer(resolve(rootIndex < 0 ? "." : process.argv[rootIndex + 1]));
 const browser = await chromium.launch({ headless: true });
 const screenshotIndex = process.argv.indexOf("--screenshots");
 const screenshots = screenshotIndex < 0 ? null : resolve(process.argv[screenshotIndex + 1]);
@@ -19,6 +20,8 @@ const signatures = {
   save_blog_draft: [["p_id", "uuid"], ["p_expected_version", "uuid"], ["p_base_public_version", "timestamptz"], ["p_snapshot", "jsonb"], ["p_request_id", "uuid"], ["p_checkpoint", "boolean"]],
   publish_blog_draft: [["p_id", "uuid"], ["p_expected_version", "uuid"], ["p_request_id", "uuid"], ["p_expected_public_version", "timestamptz"], ["p_accept_live_change", "boolean"]],
   list_blog_editor_entries: [],
+  list_blog_taxonomy: [],
+  delete_blog_draft: [["p_id", "uuid"], ["p_expected_version", "uuid"]],
   list_blog_draft_history: [["p_id", "uuid"]],
   get_blog_draft_revision: [["p_id", "uuid"], ["p_revision_id", "uuid"]],
   restore_blog_draft_revision: [["p_id", "uuid"], ["p_revision_id", "uuid"], ["p_expected_version", "uuid"], ["p_request_id", "uuid"]],
@@ -44,6 +47,8 @@ try {
     } catch (error) { return { error: { message: error.message, code: error.code } }; }
   });
   await context.exposeBinding("__publicRows", publicRows);
+  await context.exposeBinding("__deletePublicPost", (_source, identity) =>
+    operation("authenticated", async () => ({ data: (await db.query("delete from public.site_blog_posts where id=$1 returning id", [identity])).rows })));
   await context.addInitScript(() => {
     window.__writerClient = {
       auth: {
@@ -53,6 +58,14 @@ try {
       },
       rpc(name, args = {}) { const promise = window.__databaseRpc(name, args); promise.abortSignal = () => promise; return promise; },
       from(table) {
+        if (table === "site_blog_posts") {
+          let identity;
+          return {
+            delete() { return this; },
+            eq(field, value) { if (field !== "id") throw new Error("Unexpected deletion field"); identity = value; return this; },
+            select() { return window.__emptyDeletion ? Promise.resolve({ data: [] }) : window.__deletePublicPost(identity); },
+          };
+        }
         if (table !== "site_blog_public_posts") throw new Error("Unexpected direct editorial table access");
         return { select() { return this; }, order() { return this; }, async range() { return { data: await window.__publicRows() }; } };
       },
@@ -102,53 +115,62 @@ try {
   await admin.goto(`${server.origin}/admin/#/blog`);
   await admin.evaluate(async id => {
     loginView.hidden = true; inboxView.hidden = false;
-    const form = document.querySelector("#blog-post-form");
-    for (let node = form; node && node !== document.body; node = node.parentElement) { node.hidden = false; node.inert = false; }
-    selectBlogPost(blogEditorPost((await window.__databaseRpc("load_blog_draft", { p_id: id })).data));
+    window.dispatchEvent(new CustomEvent("admin:authenticated"));
+    window.BITS_ADMIN_SHELL.navigate("blog");
+    window.BITS_ADMIN_SHELL.showSubsection("blog", "posts");
+    await loadBlogPosts(id);
   }, postId);
-  await admin.evaluate(async () => {
-    const state = (await window.__databaseRpc("load_blog_draft", {})).data;
-    window.__hexDraftId = state.draft_id;
-    selectBlogPost(blogEditorPost(state));
+  assert.equal(await admin.locator("#blog-post-form").count(), 0);
+  assert.equal(await admin.locator("#blog-post-markdown").count(), 0);
+  const [managedWriter] = await Promise.all([admin.waitForEvent("popup"), admin.locator("#blog-writer-open").click()]);
+  await managedWriter.getByText("Autosave ready.", { exact: false }).waitFor();
+  assert.equal(new URL(managedWriter.url()).searchParams.get("draft"), postId);
+  const otherDraft = await operation("authenticated", async () => {
+    const state = (await db.query("select public.load_blog_draft() as state")).rows[0].state;
+    return saveDraft(db, state, { ...state.snapshot, title: "Other private selection", slug: "other-private-selection", excerpt: "Private fixture", body_markdown: "Other private source" });
   });
-  const markdown = admin.locator("#blog-post-markdown");
-  await markdown.fill("Before selected words after");
-  await markdown.evaluate(field => { field.focus(); field.setSelectionRange(7, 21); });
-  await admin.locator("#blog-format-color").selectOption("#553fff");
-  assert.equal(await markdown.inputValue(), "Before {{color:#553fff|selected words}} after");
-  await markdown.fill("Before selected words after");
-  await markdown.evaluate(field => { field.focus(); field.setSelectionRange(7, 21); });
-  await admin.locator("#blog-format-color").selectOption("custom");
-  const hex = admin.locator("#blog-custom-color-value");
-  const picker = admin.getByLabel("Color picker", { exact: true });
-  await hex.fill("invalid");
-  await admin.locator("#blog-custom-color-apply").click();
-  assert.match(await admin.locator("#blog-custom-color-status").textContent(), /Enter RGB/);
-  assert.equal(await markdown.inputValue(), "Before selected words after");
-  await hex.fill("AbCd");
-  assert.equal(await picker.inputValue(), "#aabbcc");
+  await admin.evaluate(async identity => loadBlogPosts(identity), otherDraft.draft_id);
+  await managedWriter.getByRole("textbox", { name: "Title", exact: true }).fill("Private visual metadata edit");
+  await managedWriter.locator("#writer-taxonomy > summary").click();
+  await managedWriter.getByLabel("Tags", { exact: true }).fill("Colors");
+  await managedWriter.getByLabel("Series", { exact: true }).fill("Visual writer fixture series");
+  await managedWriter.getByLabel("Series reading order", { exact: true }).fill("1");
+  await managedWriter.getByText("Private draft saved. The live article is unchanged.", { exact: true }).waitFor();
+  await admin.waitForFunction(() => document.querySelector("#blog-selected-title").textContent === "Other private selection"
+    && [...document.querySelectorAll("#blog-admin-list strong")].some(node => node.textContent === "Private visual metadata edit"));
+  await admin.evaluate(async identity => loadBlogPosts(identity), postId);
+  assert.equal(await admin.locator("#blog-selected-title").textContent(), "Private visual metadata edit");
+  await operation("authenticated", () => db.query("select public.delete_blog_draft($1::uuid,$2::uuid)", [otherDraft.draft_id, otherDraft.version]));
+  await admin.evaluate(async identity => loadBlogPosts(identity), postId);
+  assert.equal(await admin.locator("#blog-admin-status").getAttribute("data-state"), "success");
+  assert.equal((await publicRows())[0].title, "Explicit SQL-backed publication");
+  const privateBeforeUnpublish = await operation("authenticated", async () =>
+    (await db.query("select public.load_blog_draft($1::uuid) as state", [postId])).rows[0].state.snapshot);
+  await managedWriter.close();
   for (const width of [1440, 390]) {
     await admin.setViewportSize({ width, height: 1000 });
-    assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `Markdown Hex controls overflow at ${width}px`);
-    if (screenshots) await admin.screenshot({ path: resolve(screenshots, `markdown-hex-${width}.png`), fullPage: true });
+    assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `Visual post management overflows at ${width}px`);
+    if (screenshots) await admin.screenshot({ path: resolve(screenshots, `visual-post-manager-${width}.png`), fullPage: true });
   }
-  await admin.setViewportSize({ width: 1440, height: 1000 });
-  await picker.fill("#123456");
-  assert.equal(await hex.inputValue(), "#123456dd");
-  await hex.press("Enter");
-  assert.equal(await markdown.inputValue(), "Before {{color:#123456dd|selected words}} after");
-  assert.equal(await markdown.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd)), "selected words");
-  await admin.locator('#blog-post-form [name="title"]').fill("Private Hex Markdown fixture");
-  await admin.locator("#blog-post-save").click();
-  await admin.getByText("Private draft saved. Public content is unchanged.", { exact: true }).waitFor();
-  assert.equal(await admin.evaluate(async () => (await window.__databaseRpc("load_blog_draft", { p_id: window.__hexDraftId })).data.snapshot.body_markdown),
-    "Before {{color:#123456dd|selected words}} after");
-  assert.equal((await publicRows())[0].title, "Explicit SQL-backed publication");
-  await admin.evaluate(async id => selectBlogPost(blogEditorPost((await window.__databaseRpc("load_blog_draft", { p_id: id })).data)), postId);
-  await admin.locator('#blog-post-form [name="title"]').fill("Private legacy Admin edit");
-  await admin.locator("#blog-post-save").click();
-  await admin.getByText("Private draft saved. Public content is unchanged.", { exact: true }).waitFor();
-  assert.equal((await publicRows())[0].title, "Explicit SQL-backed publication");
+  admin.once("dialog", dialog => dialog.accept());
+  await admin.locator("#blog-post-unpublish").click();
+  await admin.getByText("Article unpublished. Private draft and history retained.", { exact: true }).waitFor();
+  assert.equal((await publicRows()).length, 0);
+  assert.deepEqual(await operation("authenticated", async () =>
+    (await db.query("select public.load_blog_draft($1::uuid) as state", [postId])).rows[0].state.snapshot), privateBeforeUnpublish);
+  const [republish] = await Promise.all([admin.waitForEvent("popup"), admin.locator("#blog-writer-open").click()]);
+  await republish.getByText("Autosave ready.", { exact: false }).waitFor();
+  await republish.getByRole("textbox", { name: "Title", exact: true }).fill("Explicit SQL-backed publication");
+  republish.once("dialog", dialog => dialog.accept());
+  await republish.getByRole("button", { name: "Publish revision", exact: true }).click();
+  await republish.getByText("Revision published. Live readers use this version.", { exact: true }).waitFor();
+  await republish.close();
+  await admin.evaluate(() => { window.__nativeOpen = window.open; window.open = () => null; });
+  const countBeforeBlocked = await operation("authenticated", async () => (await db.query("select public.list_blog_editor_entries() as entries")).rows[0].entries.length);
+  await admin.locator("#blog-post-new").click();
+  await admin.getByText("Allow the writer window to open, then try again.", { exact: false }).waitFor();
+  assert.equal(await operation("authenticated", async () => (await db.query("select public.list_blog_editor_entries() as entries")).rows[0].entries.length), countBeforeBlocked);
+  await admin.evaluate(() => { window.open = window.__nativeOpen; });
   const scheduling = await context.newPage();
   await scheduling.goto(`${server.origin}/admin/blog-writer/?post=${postId}`);
   await scheduling.getByText("Autosave ready.", { exact: false }).waitFor();
@@ -166,12 +188,32 @@ try {
   await scheduling.getByRole("button", { name: "Cancel scheduled revision", exact: true }).click();
   await scheduling.getByText("Scheduled revision cancelled.", { exact: false }).waitFor();
   assert.equal((await publicRows())[0].title, "Explicit SQL-backed publication");
-  const fresh = await context.newPage();
-  await fresh.goto(`${server.origin}/admin/blog-writer/`);
+  const [fresh] = await Promise.all([admin.waitForEvent("popup"), admin.locator("#blog-post-new").click()]);
   await fresh.getByText("Autosave ready.", { exact: false }).waitFor();
   await fresh.getByRole("textbox", { name: "Title", exact: true }).fill("Incomplete new draft");
   await fresh.getByText("Private draft saved. The live article is unchanged.", { exact: true }).waitFor();
   assert.equal((await publicRows()).length, 1);
+  await admin.waitForFunction(() => document.querySelector("#blog-selected-title").textContent === "Incomplete new draft");
+  await fresh.close();
+  admin.once("dialog", dialog => dialog.dismiss());
+  await admin.locator("#blog-post-delete").click();
+  assert.equal(await admin.locator("#blog-selected-title").textContent(), "Incomplete new draft");
+  admin.once("dialog", dialog => dialog.accept());
+  await admin.locator("#blog-post-delete").click();
+  await admin.getByText("Post deleted. Browser readers hide it", { exact: false }).waitFor();
+  assert.equal((await publicRows()).length, 1);
+  await admin.evaluate(async identity => loadBlogPosts(identity), postId);
+  await admin.evaluate(() => { window.__emptyDeletion = true; });
+  admin.once("dialog", dialog => dialog.accept());
+  await admin.locator("#blog-post-delete").click();
+  await admin.getByText("Deletion could not be confirmed.", { exact: false }).waitFor();
+  assert.equal((await publicRows()).length, 1);
+  await admin.evaluate(() => { window.__emptyDeletion = false; });
+  admin.once("dialog", dialog => dialog.accept());
+  await admin.locator("#blog-post-delete").click();
+  await admin.getByText("Post deleted. Browser readers hide it", { exact: false }).waitFor();
+  assert.equal((await publicRows()).length, 0);
+  assert.equal(await operation("authenticated", async () => (await db.query("select public.list_blog_editor_entries() as entries")).rows[0].entries.length), 0);
   await context.close();
-  console.log("SQL-backed browser passed: private autosave/restore, cross-tab conflict, explicit publication, clock-skewed public reader, legacy Admin separation, scheduling/cancellation and incomplete new drafts.");
+  console.log("SQL-backed browser passed: private autosave/restore, cross-tab conflict, explicit publication, clock-skewed public reader, direct visual authoring, private metadata/opener refresh, no-save unpublish, blocked-popup preservation, scheduling/cancellation and incomplete new drafts.");
 } finally { await browser.close(); await server.close(); await db.close(); }

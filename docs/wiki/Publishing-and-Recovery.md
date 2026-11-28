@@ -2,7 +2,8 @@
 
 [Wiki home](https://github.com/BitsofBitsofBitsofBits/shortbits.net/wiki) | [Source repository](https://github.com/BitsofBitsofBitsofBits/shortbits.net)
 
-- **Open visual writer** in Admin opens an independently authenticated, themed
+- **New post**, a post title, or **Open visual writer** in Admin opens the sole
+  blog authoring interface: an independently authenticated, themed
   article-writing page. Formatting, lists, checklists, tables, links, accessible
   images and protected legacy sections are saved as versioned rich-text JSON.
   Private save attempts run after a two-second typing pause or ten seconds of
@@ -26,11 +27,11 @@
   **Link** separates the displayed text from the destination, prefills selected
   text or an existing link, and preserves text formatting when only its URL changes.
   **Style > Color** includes rainbow-spectrum presets and **Custom color**.
-  Both editors include **Blurple** with the fixed color `#553fff`.
+  The visual writer includes **Blurple** with the fixed color `#553fff`.
   Choose a swatch with the built-in picker or enter a **Hex color**, then **Apply color** to format the
   selected text or subsequent typing. Picking or dismissing without applying
-  does not change the article. Both the visual writer and legacy Markdown editor
-  accept RGB, RGBA, RRGGBB and RRGGBBAA Hex values, with or without `#`.
+  does not change the article. The visual writer accepts RGB, RGBA, RRGGBB and
+  RRGGBBAA Hex values, with or without `#`.
   Valid Hex values synchronize the picker; changing the picker preserves any
   Hex alpha channel. Invalid input displays an error without changing content.
 - **History** previews private earlier revisions and **Restore to draft** creates
@@ -47,15 +48,19 @@
   Interrupted publication/restoration must be checked by reloading, not assumed
   successful. All textual draft/history access requires authenticated editorial
   permission. Uploaded images still use the existing public image bucket.
-- The legacy Admin Markdown form now saves private drafts manually and has
-  separate **Publish revision** / **Unpublish** actions. Rich bodies remain
-  editable in the visual writer. A future publication time approves a frozen
+- Admin keeps post listings, publishing-status checks, **Unpublish** and
+  **Delete**, but no separate Markdown authoring form. Creation, metadata,
+  autosave, history and **Publish revision** live in the visual writer.
+  **Refresh posts** reloads saved entries; writer saves also refresh its opener
+  without switching away from a different selected post. Unpublishing from
+  Admin does not save or overwrite any draft content.
+  A future publication time approves a frozen
   revision: an already-live article stays visible until that revision becomes
   due, even if its working draft changes afterward. **History > Cancel scheduled
   revision** cancels approval without hiding the currently live article.
   Deleting an article also permanently deletes its private draft, retained
   history and approved schedule; unpublishing retains its draft/history.
-- **Tags and series:** both authenticated editors offer optional comma-separated
+- **Tags and series:** the authenticated visual writer offers optional comma-separated
   tags (up to ten) and one series with a reading order from 1 to 100000.
   Choose an existing suggestion or enter a new name (up to 80 characters).
   Series names may contain commas; tag names may not. Names produce safe stable
@@ -89,7 +94,13 @@
   comparison confirms the supported formatting survives; otherwise the original
   stays protected with an explanation. The original `body_markdown` remains
   retained when saving rich content. Protected source edits are explicit.
-  Rich posts' bodies must be edited in the visual writer, not the old textarea.
+  The selected protected section's source control is a compatibility tool inside
+  the visual writer, not a separate authoring console. It remains available when
+  exact visual import is not supported, so retiring the old editor neither
+  discards content nor forces a lossy conversion. New posts use visual content.
+  Previously opened Admin tabs can still hand off their unsaved content through
+  the existing checked writer handshake. Save or transfer those edits before
+  refreshing an old tab. No storage schema or backup format changes are required.
 - **Rich-writer release order:** privately back up the database/content first;
   apply `20261123094500_blog_rich_content.sql`; export a fresh exact-schema content
   backup; then deploy the matching public readers, generator, Admin and locally

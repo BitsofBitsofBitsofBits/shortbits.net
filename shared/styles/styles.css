@@ -6005,112 +6005,6 @@ html .blog-page :is(.blog-toc summary, .blog-toc a, .blog-markdown a, .public-na
  height: 24px;
 }
 
-.blog-format-toolbar {
- display: flex;
- flex-wrap: wrap;
- align-items: center;
- gap: 6px;
- padding: 9px;
- border: 1px solid var(--border);
- background: var(--panel);
-}
-
-.blog-format-toolbar > div {
- display: flex;
- flex-wrap: wrap;
- gap: 4px;
-}
-
-.blog-format-toolbar label {
- display: block;
-}
-
-.blog-format-toolbar select,
-.blog-format-toolbar button {
- width: auto;
- min-width: 36px;
- min-height: 36px;
- padding: 6px 9px;
- border: 1px solid var(--border);
- color: var(--ink);
- background: var(--bg);
- font: 0.58rem/1 var(--font-family);
-}
-
-.blog-format-toolbar button:hover,
-.blog-format-toolbar button:focus-visible,
-.blog-format-toolbar select:focus-visible {
- border-color: var(--accent);
- outline: 1px solid var(--accent);
- color: var(--accent);
-}
-
-.blog-admin-workspace {
- display: grid;
- grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
- gap: 14px;
- min-height: 420px;
-}
-
-.blog-admin-workspace > label {
- min-height: 0;
-}
-
-.admin-form #blog-post-markdown {
- height: 100%;
- min-height: 380px;
- font-family: var(--font-family);
- line-height: 1.55;
- tab-size: 2;
-}
-
-.blog-admin-preview {
- min-width: 0;
- min-height: 380px;
- max-height: 62vh;
- padding: 14px;
- overflow: auto;
- border: 1px solid var(--border);
- background: var(--bg);
-}
-
-.blog-admin-preview .blog-markdown {
- margin-top: 18px;
- font-size: 0.74rem;
-}
-
-.blog-markdown-help {
- margin: 0;
- color: var(--muted);
- font-size: 0.58rem;
- line-height: 1.6;
-}
-
-.blog-image-dialog {
- width: min(520px, calc(100% - 28px));
- max-height: calc(100dvh - 28px);
- padding: 0;
- border: 1px solid var(--accent);
- color: var(--ink);
- background: var(--panel);
- box-shadow: 0 24px 90px rgba(0, 0, 0, 0.76);
-}
-
-.blog-image-dialog::backdrop {
- background: rgba(0, 0, 0, 0.72);
- backdrop-filter: blur(3px);
-}
-
-.blog-image-dialog .admin-form {
- max-width: none;
- margin: 0;
-}
-
-.blog-image-dialog h2 {
- margin: 0;
- color: var(--accent);
- font-size: 0.9rem;
-}
 
 html[data-interface-theme="windows-95"] .blog-page {
  color: var(--w95-text);
@@ -6174,16 +6068,6 @@ html[data-interface-theme="windows-95"] #admin-blog-window-title {
  color: #fff;
 }
 
-html[data-interface-theme="windows-95"] .blog-admin-preview {
- color: var(--w95-text);
- background: var(--w95-field);
-}
-
-html[data-interface-theme="windows-95"] #blog-preview-heading,
-html[data-interface-theme="windows-95"] .blog-admin-preview p {
- color: var(--w95-text);
-}
-
 html[data-interface-theme="minebits"] #admin-blog-window-title {
  color: #fff;
  text-shadow: 1px 1px #000;
@@ -6191,8 +6075,7 @@ html[data-interface-theme="minebits"] #admin-blog-window-title {
 
 @media (max-width: 760px) {
  .blog-header,
- .blog-admin-layout,
- .blog-admin-workspace {
+ .blog-admin-layout {
    grid-template-columns: 1fr;
  }
 
@@ -6200,19 +6083,7 @@ html[data-interface-theme="minebits"] #admin-blog-window-title {
    display: grid;
  }
 
- .blog-admin-workspace {
-   min-height: 0;
- }
 
- .blog-format-toolbar {
-   max-height: 180px;
-   overflow-y: auto;
- }
-
- .admin-form #blog-post-markdown,
- .blog-admin-preview {
-   min-height: 300px;
- }
 }
 
 @media (prefers-reduced-motion: reduce) {

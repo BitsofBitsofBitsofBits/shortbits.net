@@ -616,50 +616,13 @@ async function createHardwareDevice() {
     "success",
   );
 }
-const blogPostForm = document.querySelector("#blog-post-form");
-const blogPostSave = document.querySelector("#blog-post-save");
 const blogPostDelete = document.querySelector("#blog-post-delete");
 const blogPostNew = document.querySelector("#blog-post-new");
 const blogAdminStatus = document.querySelector("#blog-admin-status");
 const blogAdminList = document.querySelector("#blog-admin-list");
-const blogPostMarkdown = document.querySelector("#blog-post-markdown");
-let blogPostMarkdownSelection = null;
-let currentBlogRich = null;
-let currentBlogVersion = null;
 let currentBlogState = null;
 let blogOperationBusy = false;
 let blogAuthEpoch = 0;
-let blogLoadedTime = "", blogLoadedTimeValue = "";
-const blogPreviewToggle = document.querySelector("#blog-preview-toggle");
-const blogPreviewPanel = document.querySelector("#blog-preview-panel");
-const blogPreviewFrame = document.querySelector("#blog-preview-frame");
-const blogPreviewTheme = document.querySelector("#blog-preview-theme");
-const blogPreviewVariant = document.querySelector("#blog-preview-variant");
-const blogPreviewScheme = document.querySelector("#blog-preview-scheme");
-const blogPreviewStatus = document.querySelector("#blog-preview-status");
-const blogFormatBlock = document.querySelector("#blog-format-block");
-const blogFormatColor = document.querySelector("#blog-format-color");
-const blogCustomColor = document.querySelector("#blog-custom-color");
-const blogCustomColorValue = document.querySelector("#blog-custom-color-value");
-const blogCustomColorPicker = document.querySelector("#blog-custom-color-picker");
-window.BITS_MARKDOWN.bindHexColorInputs(blogCustomColorPicker, blogCustomColorValue);
-const blogCustomColorStatus = document.querySelector("#blog-custom-color-status");
-const blogFormatFont = document.querySelector("#blog-format-font");
-for (const [id, label] of Object.entries(window.BITS_MARKDOWN.fonts)) {
-  const option = document.createElement("option");
-  option.value = id;
-  option.textContent = label;
-  blogFormatFont.append(option);
-}
-const blogCustomFontOption = document.createElement("option");
-blogCustomFontOption.value = "custom";
-blogCustomFontOption.textContent = "Custom...";
-blogFormatFont.append(blogCustomFontOption);
-const blogFormatSize = document.querySelector("#blog-format-size");
-const blogImageUrl = document.querySelector("#blog-image-url");
-const blogImageUpload = document.querySelector("#blog-image-upload");
-const blogImageDialog = document.querySelector("#blog-image-dialog");
-const blogImageForm = document.querySelector("#blog-image-form");
 const shortLinkCreateForm = document.querySelector("#short-link-create-form");
 const shortLinkCreate = document.querySelector("#short-link-create");
 const shortLinkGenerate = document.querySelector("#short-link-generate");
@@ -672,7 +635,6 @@ const spotifyTrackUrlPattern =
   /^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]+(?:\?.*)?$/;
 const httpsUrlPattern = /^https:\/\/\S+$/;
 const shortLinkSlugPattern = /^[a-z0-9][a-z0-9_-]{2,63}$/;
-const blogSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const pronounProfileFields = [
   "display_name",
   "subject_pronoun",
@@ -864,7 +826,6 @@ Object.values(repeatableEditors).forEach((editor) => {
 });
 
 let temporaryEntryId = 0;
-let pendingBlogImagePath = "";
 
 function createAdminField(labelText, name, options = {}) {
   if (options.type === "checkbox") {
@@ -2602,304 +2563,55 @@ function createShortLinkEditor(link) {
   return form;
 }
 
-function slugifyBlogTitle(value) {
-  return value
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 100);
-}
-
-function toDatetimeLocal(value) {
-  if (!value) {
-    return "";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return localDate.toISOString().slice(0, 16);
-}
-
-function updateBlogMarkdown(value, selectionStart, selectionEnd = selectionStart) {
-  const { scrollTop, scrollLeft } = blogPostMarkdown;
-  blogPostMarkdown.value = value;
-  blogPostMarkdown.setSelectionRange(selectionStart, selectionEnd);
-  blogPostMarkdown.focus({ preventScroll: true });
-  blogPostMarkdownSelection = { start: selectionStart, end: selectionEnd };
-  blogPostMarkdown.dispatchEvent(new Event("input", { bubbles: true }));
-  blogPostMarkdown.scrollTop = scrollTop;
-  blogPostMarkdown.scrollLeft = scrollLeft;
-}
-
-function rememberBlogMarkdownSelection() {
-  blogPostMarkdownSelection = {
-    start: blogPostMarkdown.selectionStart,
-    end: blogPostMarkdown.selectionEnd,
-  };
-}
-
-function wrapBlogSelection(before, after = before, placeholder = "text", selection = null) {
-  const { start, end } = selection ?? (document.activeElement === blogPostMarkdown
-    ? { start: blogPostMarkdown.selectionStart, end: blogPostMarkdown.selectionEnd }
-    : blogPostMarkdownSelection ?? { start: blogPostMarkdown.selectionStart, end: blogPostMarkdown.selectionEnd });
-  const selected = blogPostMarkdown.value.slice(start, end) || placeholder;
-  const replacement = `${before}${selected}${after}`;
-  const value = `${blogPostMarkdown.value.slice(0, start)}${replacement}${blogPostMarkdown.value.slice(end)}`;
-  const selectionStart = start + before.length;
-  updateBlogMarkdown(value, selectionStart, selectionStart + selected.length);
-}
-
-function prefixBlogLines(prefix) {
-  const value = blogPostMarkdown.value;
-  const selectionStart = value.lastIndexOf("\n", blogPostMarkdown.selectionStart - 1) + 1;
-  const nextNewline = value.indexOf("\n", blogPostMarkdown.selectionEnd);
-  const selectionEnd = nextNewline === -1 ? value.length : nextNewline;
-  const selected = value.slice(selectionStart, selectionEnd) || "List item";
-  const lines = selected.split("\n");
-  const replacement = lines.map((line, index) => (
-    typeof prefix === "function" ? prefix(line, index) : `${prefix}${line}`
-  )).join("\n");
-  const nextValue = `${value.slice(0, selectionStart)}${replacement}${value.slice(selectionEnd)}`;
-  updateBlogMarkdown(nextValue, selectionStart, selectionStart + replacement.length);
-}
-
-function insertBlogBlock(content) {
-  const start = blogPostMarkdown.selectionStart;
-  const before = blogPostMarkdown.value.slice(0, start);
-  const after = blogPostMarkdown.value.slice(blogPostMarkdown.selectionEnd);
-  const leadingBreak = before && !before.endsWith("\n\n") ? (before.endsWith("\n") ? "\n" : "\n\n") : "";
-  const trailingBreak = after && !after.startsWith("\n\n") ? (after.startsWith("\n") ? "\n" : "\n\n") : "";
-  const insertion = `${leadingBreak}${content}${trailingBreak}`;
-  updateBlogMarkdown(
-    `${before}${insertion}${after}`,
-    before.length + leadingBreak.length,
-    before.length + leadingBreak.length + content.length,
-  );
-}
-
-function applyBlogFormat(format) {
-  const formats = {
-    bold: () => wrapBlogSelection("**", "**"),
-    italic: () => wrapBlogSelection("*", "*"),
-    underline: () => wrapBlogSelection("++", "++"),
-    strike: () => wrapBlogSelection("~~", "~~"),
-    highlight: () => wrapBlogSelection("==", "=="),
-    "inline-code": () => wrapBlogSelection("`", "`", "code"),
-    "bullet-list": () => prefixBlogLines("- "),
-    "number-list": () => prefixBlogLines((line, index) => `${index + 1}. ${line}`),
-    "task-list": () => prefixBlogLines("- [ ] "),
-    table: () => insertBlogBlock("| COLUMN 1 | COLUMN 2 |\n| --- | --- |\n| VALUE | VALUE |"),
-    link: () => {
-      const url = window.prompt("Enter an HTTPS URL:");
-      if (!url) {
-        return;
-      }
-      try {
-        const parsed = new URL(url);
-        if (!["https:", "http:"].includes(parsed.protocol)) {
-          throw new Error("Unsupported protocol.");
-        }
-      } catch {
-        setAdminStatus(blogAdminStatus, "Link must use HTTP or HTTPS.", "error");
-        return;
-      }
-      wrapBlogSelection("[", `](${url})`, "link text");
-    },
-  };
-  formats[format]?.();
-}
-
-function applyBlogBlockFormat(format) {
-  const formats = {
-    "heading-2": () => prefixBlogLines("## "),
-    "heading-3": () => prefixBlogLines("### "),
-    quote: () => prefixBlogLines("> "),
-    "code-block": () => wrapBlogSelection("```\n", "\n```", "code"),
-  };
-  formats[format]?.();
-}
-
-function openBlogImageDialog(url = "") {
-  blogImageForm.reset();
-  blogImageForm.elements.url.value = url;
-  blogImageDialog.showModal();
-  (url ? blogImageForm.elements.alt : blogImageForm.elements.url).focus();
-}
-
-function insertBlogImage(url, alt, caption) {
-  const safeAlt = alt.replace(/[\[\]\r\n]/g, " ").trim();
-  const safeCaption = caption.replace(/["\r\n]/g, "'").trim();
-  const markdown = `![${safeAlt}](${url}${safeCaption ? ` "${safeCaption}"` : ""})`;
-  insertBlogBlock(markdown);
-}
-
-async function uploadBlogImage(file) {
-  const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-  if (!allowedTypes.has(file.type)) {
-    setAdminStatus(blogAdminStatus, "Images must be JPEG, PNG, WebP, or GIF.", "error");
-    return;
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    setAdminStatus(blogAdminStatus, "Images must be 5 MB or smaller.", "error");
-    return;
-  }
-  const extension = {
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "image/gif": "gif",
-  }[file.type];
-  const date = new Date();
-  const path = [
-    date.getUTCFullYear(),
-    String(date.getUTCMonth() + 1).padStart(2, "0"),
-    `${crypto.randomUUID()}.${extension}`,
-  ].join("/");
-  blogImageUpload.disabled = true;
-  blogImageUpload.textContent = "UPLOADING...";
-  setAdminStatus(blogAdminStatus, "Uploading blog image...");
-  const { error } = await adminClient.storage
-    .from("blog-images")
-    .upload(path, file, {
-      cacheControl: "31536000",
-      contentType: file.type,
-      upsert: false,
-    });
-  blogImageUpload.disabled = false;
-  blogImageUpload.textContent = "UPLOAD IMAGE";
-  if (error) {
-    console.error("Unable to upload blog image:", error);
-    setAdminStatus(blogAdminStatus, `Image upload failed: ${error.message}`, "error");
-    return;
-  }
-  const { data } = adminClient.storage.from("blog-images").getPublicUrl(path);
-  pendingBlogImagePath = path;
-  setAdminStatus(blogAdminStatus, "Image uploaded. Add accessible alt text.", "success");
-  openBlogImageDialog(data.publicUrl);
-}
-
-async function discardPendingBlogImage() {
-  if (!pendingBlogImagePath) {
-    return;
-  }
-  const path = pendingBlogImagePath;
-  pendingBlogImagePath = "";
-  const { error } = await adminClient.storage.from("blog-images").remove([path]);
-  if (error) {
-    console.error("Unable to discard unused blog image:", error);
-    setAdminStatus(
-      blogAdminStatus,
-      `Unused image cleanup failed: ${error.message}`,
-      "error",
-    );
-  }
-}
-
-function renderBlogPreview() {
-  if (blogPreviewPanel.hidden || !blogPreviewFrame.contentWindow?.BITS_BLOG_PREVIEW) return;
-  blogPreviewFrame.contentWindow.BITS_BLOG_PREVIEW.render({
-    title: blogPostForm.elements.title.value,
-    excerpt: blogPostForm.elements.excerpt.value,
-    markdown: blogPostMarkdown.value,
-    rich: currentBlogRich,
-    theme: blogPreviewTheme.value,
-    scheme: blogPreviewScheme.value,
-    variant: blogPreviewVariant.value,
-  });
-}
-
-function syncBlogPreviewTheme() {
-  const theme = blogPreviewFrame.contentWindow.BITS_THEME_PREFERENCE.getTheme(blogPreviewTheme.value);
-  blogPreviewVariant.replaceChildren();
-  for (const variant of theme.variants ?? []) {
-    const option = document.createElement("option");
-    option.value = variant.id;
-    option.textContent = variant.name;
-    blogPreviewVariant.append(option);
-  }
-  blogPreviewVariant.disabled = !theme.variants?.length;
-  if (blogPreviewVariant.disabled) {
-    const option = document.createElement("option");
-    option.value = "";
-    option.textContent = "No variants";
-    blogPreviewVariant.append(option);
-  }
-  const locked = theme.schemes?.length === 1 ? theme.schemes[0] : "";
-  blogPreviewScheme.disabled = Boolean(locked);
-  if (locked) blogPreviewScheme.value = locked;
-  renderBlogPreview();
-}
-
-function closeBlogPreview() {
-  blogPreviewPanel.hidden = true;
-  blogPreviewToggle.setAttribute("aria-expanded", "false");
-  blogPreviewToggle.textContent = "SHOW PREVIEW";
+function blogButtonsBusy(busy) {
+  blogOperationBusy = busy;
+  blogPostNew.disabled = busy;
+  document.querySelector("#blog-posts-refresh").disabled = busy;
+  blogPostDelete.disabled = busy || !currentBlogState;
+  document.querySelector("#blog-writer-open").disabled = busy || !currentBlogState;
+  document.querySelector("#blog-post-unpublish").disabled = busy || (!currentBlogState?.live?.published && !currentBlogState?.scheduled_at);
 }
 
 function resetBlogEditor() {
-  currentBlogRich = null;
-  currentBlogVersion = null;
   currentBlogState = null;
-  blogLoadedTime = ""; blogLoadedTimeValue = "";
-  blogPostMarkdown.required = true;
-  blogPostMarkdown.readOnly = false;
-  document.querySelector(".blog-admin-workspace").hidden = false;
-  blogPostForm.reset();
-  closeBlogPreview();
-  if (blogPreviewFrame.contentWindow?.BITS_BLOG_PREVIEW) syncBlogPreviewTheme();
-  blogPostMarkdownSelection = null;
-  blogCustomColor.hidden = true;
-  blogCustomColorStatus.textContent = "";
-  document.querySelector("#blog-custom-font").hidden = true;
-  document.querySelector("#blog-custom-font-status").textContent = "";
-  blogPostForm.elements.id.value = "";
-  blogPostDelete.disabled = true;
-  document.querySelector("#blog-post-unpublish").disabled = true;
-  document.querySelector("#blog-publication-state").textContent = "PRIVATE DRAFT";
-  renderBlogPreview();
-  setAdminStatus(blogAdminStatus, "Ready for a new post.");
-  blogPostForm.elements.title.focus();
+  document.querySelector("#blog-selected-title").textContent = "SELECT A POST";
+  document.querySelector("#blog-selected-excerpt").textContent = "Open a post or create a new one in the visual writer.";
+  document.querySelector("#blog-publication-state").textContent = "NO POST SELECTED";
+  blogButtonsBusy(blogOperationBusy);
 }
 
 function selectBlogPost(post) {
-  currentBlogRich = post.body_rich ?? null;
   currentBlogState = post.editor_state;
-  currentBlogVersion = currentBlogState.version;
-  blogPostMarkdown.required = !currentBlogRich;
-  blogPostMarkdown.readOnly = Boolean(currentBlogRich);
-  document.querySelector(".blog-admin-workspace").hidden = Boolean(currentBlogRich);
-  document.querySelector("#blog-writer-help").textContent = currentBlogRich
-    ? "This post uses rich-text storage. Open the visual writer to edit its body; original Markdown is retained."
-    : "Write directly in a themed article page. Original Markdown stays protected until you explicitly import it.";
-  closeBlogPreview();
-  blogPostMarkdownSelection = null;
-  blogCustomColor.hidden = true;
-  blogCustomColorValue.value = "";
-  blogCustomColorStatus.textContent = "";
-  document.querySelector("#blog-custom-font").hidden = true;
-  document.querySelector("#blog-custom-font-family").value = "";
-  document.querySelector("#blog-custom-font-status").textContent = "";
-  blogPostForm.elements.id.value = post.id;
-  blogPostForm.elements.title.value = post.title;
-  blogPostForm.elements.slug.value = post.slug;
-  blogPostForm.elements.excerpt.value = post.excerpt;
-  window.BITS_BLOG_TAXONOMY.populate(blogPostForm, post);
-  blogPostForm.elements.body_markdown.value = post.body_markdown;
-  blogPostForm.elements.published_at.value = toDatetimeLocal(post.published_at);
-  blogLoadedTime = post.published_at || ""; blogLoadedTimeValue = blogPostForm.elements.published_at.value;
-  document.querySelector("#blog-publication-state").textContent = post.published ? "LIVE ARTICLE — EDITS SAVE PRIVATELY" : currentBlogState.scheduled_at ? "SCHEDULED REVISION" : "PRIVATE DRAFT";
-  document.querySelector("#blog-post-unpublish").disabled = !post.published && !currentBlogState.scheduled_at;
-  blogPostDelete.disabled = false;
-  renderBlogPreview();
-  setAdminStatus(
-    blogAdminStatus,
-    `${post.published ? "Live article with private working draft" : "Private draft"} loaded. Save draft never changes public content.`,
-    "success",
-  );
+  document.querySelector("#blog-selected-title").textContent = post.title || "Untitled draft";
+  document.querySelector("#blog-selected-excerpt").textContent = post.excerpt || "No excerpt yet.";
+  document.querySelector("#blog-publication-state").textContent = post.published ? "LIVE ARTICLE - EDITS SAVE PRIVATELY" : currentBlogState.scheduled_at ? "SCHEDULED REVISION" : "PRIVATE DRAFT";
+  blogButtonsBusy(blogOperationBusy);
+  setAdminStatus(blogAdminStatus, "Post selected. Open the visual writer to edit its private draft.", "success");
+  return true;
+}
+
+function openBlogWriter(identity = "") {
+  const epoch = blogAuthEpoch;
+  const url = identity ? `/admin/blog-writer/?draft=${encodeURIComponent(identity)}` : "/admin/blog-writer/";
+  const writer = window.open(url, "_blank");
+  if (!writer) {
+    setAdminStatus(blogAdminStatus, "Allow the writer window to open, then try again. Your saved draft is unchanged.", "error");
+    return;
+  }
+  const receive = event => {
+    if (epoch !== blogAuthEpoch || event.origin !== location.origin || event.source !== writer || event.data?.channel != null) return;
+    if (!["bits:writer-saved", "bits:writer-draft-saved"].includes(event.data?.type)) return;
+    const selected = currentBlogState?.draft_id || "";
+    void loadBlogPosts(selected === identity || !selected ? event.data.id : selected);
+  };
+  window.addEventListener("message", receive);
+  const cleanup = window.setInterval(() => {
+    if (writer.closed || epoch !== blogAuthEpoch) {
+      window.removeEventListener("message", receive);
+      window.clearInterval(cleanup);
+    }
+  }, 1000);
+  return writer;
 }
 
 function createBlogPostButton(post) {
@@ -2917,12 +2629,18 @@ function createBlogPostButton(post) {
       : "NO DATE",
   ].join(" // ");
   button.append(title, metadata);
-  button.addEventListener("click", () => selectBlogPost(post));
+  button.addEventListener("click", () => {
+    if (blogOperationBusy) {
+      setAdminStatus(blogAdminStatus, "Wait for the current post operation to finish.", "error");
+      return;
+    }
+    selectBlogPost(post);
+    openBlogWriter(post.id);
+  });
   return button;
 }
 
 let blogPostsLoadSequence = 0;
-let blogTaxonomyCatalog = { tags: [], series: [] };
 function blogEditorPost(state) {
   return { ...state.snapshot, id: state.draft_id, published: Boolean(state.live?.published), editor_state: state };
 }
@@ -2938,19 +2656,6 @@ async function loadBlogPosts(preferredId = "") {
     return false;
   }
   const data = entries.map(blogEditorPost);
-  const { data: catalog, error: catalogError } = await adminClient.rpc("list_blog_taxonomy");
-  if (request !== blogPostsLoadSequence) return false;
-  if (catalogError) {
-    setAdminStatus(blogAdminStatus, `Blog tags and series failed to load: ${catalogError.message}`, "error");
-    window.BITS_PUBLISHING_UI.clear("Blog tags and series could not load; deployment comparison is unavailable.", "error", true);
-    return false;
-  }
-  try { window.BITS_BLOG_TAXONOMY.suggestions(blogPostForm, catalog); blogTaxonomyCatalog = catalog; }
-  catch (error) {
-    setAdminStatus(blogAdminStatus, error.message, "error");
-    window.BITS_PUBLISHING_UI.clear("Blog tags and series could not load; deployment comparison is unavailable.", "error", true);
-    return false;
-  }
   const publicData = [];
   for (;;) {
     const { data: page, error } = await adminClient
@@ -2978,10 +2683,11 @@ async function loadBlogPosts(preferredId = "") {
     empty.textContent = "No blog posts have been created.";
     blogAdminList.append(empty);
   }
-  const preferredPost = data.find((post) => post.id === preferredId);
+  const preferredPost = data.find((post) => post.id === preferredId || post.editor_state.post_id === preferredId);
   if (preferredPost) {
     selectBlogPost(preferredPost);
   } else {
+    if (preferredId) resetBlogEditor();
     setAdminStatus(
       blogAdminStatus,
       `${data.length} post${data.length === 1 ? "" : "s"} loaded.`,
@@ -3061,9 +2767,7 @@ async function showInbox() {
 
 function showLogin() {
   blogAuthEpoch++;
-  currentBlogState = null; currentBlogVersion = null; currentBlogRich = null;
-  blogPostForm.reset(); blogAdminList.replaceChildren(); closeBlogPreview();
-  blogTaxonomyCatalog = { tags: [], series: [] }; window.BITS_BLOG_TAXONOMY.suggestions(blogPostForm, blogTaxonomyCatalog);
+  resetBlogEditor(); blogAdminList.replaceChildren();
   blogPostsLoadSequence += 1;
   window.BITS_PUBLISHING_UI.clear();
   inboxView.hidden = true;
@@ -3088,132 +2792,15 @@ try {
 }
 
 if (adminClient) {
+  blogPostNew.addEventListener("click", () => {
+    if (!blogOperationBusy && openBlogWriter()) resetBlogEditor();
+  });
   document.querySelector("#blog-writer-open").addEventListener("click", () => {
-    let taxonomy;
-    try { taxonomy = window.BITS_BLOG_TAXONOMY.fields(blogPostForm, currentBlogState?.snapshot, blogTaxonomyCatalog); }
-    catch (error) { setAdminStatus(blogAdminStatus, error.message, "error"); return; }
-    const fingerprint = () => JSON.stringify([...new FormData(blogPostForm)]);
-    const initial = fingerprint();
-    const channel = crypto.randomUUID();
-    const writer = window.open(`/admin/blog-writer/?channel=${encodeURIComponent(channel)}`, "_blank");
-    if (!writer) { setAdminStatus(blogAdminStatus, "Allow the writer window to open, then try again. Your draft is unchanged.", "error"); return; }
-    const date = blogPostForm.elements.published_at.value;
-    const post = {
-      id: blogPostForm.elements.id.value,
-      title: blogPostForm.elements.title.value,
-      slug: blogPostForm.elements.slug.value,
-      excerpt: blogPostForm.elements.excerpt.value,
-      body_markdown: blogPostMarkdown.value,
-      body_rich: currentBlogRich,
-      published_at: date === blogLoadedTimeValue ? blogLoadedTime || null : date ? new Date(date).toISOString() : null,
-      draft_version: currentBlogVersion,
-      ...taxonomy,
-    };
-    const receive = event => {
-      if (event.origin !== location.origin || event.source !== writer || event.data?.channel !== channel) return;
-      if (event.data.type === "bits:writer-ready") writer.postMessage({ type: "bits:writer-draft", channel, post }, location.origin);
-      if (event.data.type === "bits:writer-saved") {
-        window.removeEventListener("message", receive);
-        if (initial === fingerprint()) void loadBlogPosts(event.data.id);
-        else setAdminStatus(blogAdminStatus, "The visual writer saved a post. Your separate Admin edits were preserved; reload the post when ready.", "success");
-      }
-      if (event.data.type === "bits:writer-draft-saved") {
-        if (initial === fingerprint()) void loadBlogPosts(event.data.id);
-        else setAdminStatus(blogAdminStatus, "The writer saved a private draft. Your separate Admin edits remain here; reload before saving them.", "success");
-      }
-    };
-    window.addEventListener("message", receive);
+    if (currentBlogState && !blogOperationBusy) openBlogWriter(currentBlogState.draft_id);
   });
-  let blogPreviewLoading = false;
-  let blogPreviewPickerBound = false;
-  blogPreviewToggle.addEventListener("click", async () => {
-    if (!blogPreviewPanel.hidden) {
-      closeBlogPreview();
-      return;
-    }
-    blogPreviewPanel.hidden = false;
-    blogPreviewToggle.setAttribute("aria-expanded", "true");
-    blogPreviewToggle.textContent = "HIDE PREVIEW";
-    if (!blogPreviewFrame.hasAttribute("srcdoc")) {
-      if (blogPreviewLoading) return;
-      blogPreviewLoading = true;
-      blogPreviewStatus.textContent = "Loading preview...";
-      blogPreviewTheme.disabled = true;
-      blogPreviewVariant.disabled = true;
-      blogPreviewScheme.disabled = true;
-      try {
-        const response = await fetch("/admin/blog-preview.html", { credentials: "omit" });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        blogPreviewFrame.srcdoc = await response.text();
-      } catch (error) {
-        console.error("Unable to load blog preview:", error);
-        setAdminStatus(blogPreviewStatus, "Preview could not load. Close and reopen it to retry; your draft is unchanged.", "error");
-      } finally {
-        blogPreviewLoading = false;
-      }
-    } else {
-      renderBlogPreview();
-    }
+  document.querySelector("#blog-posts-refresh").addEventListener("click", () => {
+    if (!blogOperationBusy) void loadBlogPosts(currentBlogState?.draft_id || "");
   });
-  blogPreviewFrame.addEventListener("load", () => {
-    if (!blogPreviewFrame.hasAttribute("srcdoc")) return;
-    const previewWindow = blogPreviewFrame.contentWindow;
-    if (!previewWindow.BITS_BLOG_PREVIEW || !previewWindow.BITS_THEME_PREFERENCE) {
-      setAdminStatus(blogPreviewStatus, "Preview could not load. Reload Admin to try again; save or copy your draft first.", "error");
-      return;
-    }
-    blogPreviewTheme.replaceChildren();
-    for (const theme of previewWindow.BITS_INTERFACE_THEMES) {
-      const option = document.createElement("option");
-      option.value = theme.id;
-      option.textContent = theme.name;
-      blogPreviewTheme.append(option);
-    }
-    blogPreviewTheme.value = previewWindow.document.documentElement.dataset.interfaceTheme;
-    blogPreviewScheme.value = previewWindow.document.documentElement.dataset.colorScheme;
-    blogPreviewTheme.disabled = false;
-    setAdminStatus(blogPreviewStatus, "");
-    syncBlogPreviewTheme();
-    if (!blogPreviewPickerBound) {
-      window.BITS_THEME_PICKER.bind(blogPreviewTheme, blogPreviewVariant, {
-        preference: previewWindow.BITS_THEME_PREFERENCE,
-        scope: previewWindow,
-      });
-      blogPreviewPickerBound = true;
-    }
-  });
-  blogPreviewTheme.addEventListener("change", syncBlogPreviewTheme);
-  blogPreviewVariant.addEventListener("change", renderBlogPreview);
-  blogPreviewScheme.addEventListener("change", renderBlogPreview);
-  blogPostForm.addEventListener("input", (event) => {
-    if ([blogPostMarkdown, blogPostForm.elements.title, blogPostForm.elements.excerpt].includes(event.target)) {
-      renderBlogPreview();
-    }
-  });
-  window.BITS_MARKDOWN.bindFormattingShortcuts(blogPostMarkdown,
-    Object.fromEntries(["bold", "italic", "underline", "strike", "inline-code", "highlight", "link"]
-      .map(format => [format, () => applyBlogFormat(format)])));
-  blogPostMarkdown.addEventListener("paste", (event) => {
-    if (event.defaultPrevented || blogPostMarkdown.disabled || blogPostMarkdown.readOnly) return;
-    const html = event.clipboardData?.getData("text/html");
-    if (!html) return;
-    event.preventDefault();
-    try {
-      const markdown = window.BITS_BLOG_PASTE.fromHtml(html) || event.clipboardData.getData("text/plain");
-      const { selectionStart: start, selectionEnd: end, value } = blogPostMarkdown;
-      const next = `${value.slice(0, start)}${markdown}${value.slice(end)}`;
-      if (next.length > blogPostMarkdown.maxLength) {
-        throw new Error("Pasting would exceed the 200,000-character post limit. Paste a smaller section.");
-      }
-      updateBlogMarkdown(next, start + markdown.length);
-    } catch (error) {
-      console.error("Unable to paste formatted blog text:", error);
-      setAdminStatus(blogAdminStatus, `Formatted paste failed: ${error.message}`, "error");
-    }
-  });
-  for (const eventName of ["blur", "input", "select", "keyup", "mouseup"]) {
-    blogPostMarkdown.addEventListener(eventName, rememberBlogMarkdownSelection);
-  }
   socialLinksForm.addEventListener("submit", async event => {
     event.preventDefault();
     const editor = repeatableEditors.socialLinks;
@@ -3277,255 +2864,56 @@ if (adminClient) {
   refreshButton.addEventListener("click", loadMessages);
   refreshGuestbook.addEventListener("click", loadAdminGuestbook);
   refreshArcadeScores.addEventListener("click", loadAdminArcadeScores);
-  document.querySelectorAll("[data-blog-format]").forEach((button) => {
-    button.addEventListener("click", () => applyBlogFormat(button.dataset.blogFormat));
-  });
-  blogFormatBlock.addEventListener("change", () => {
-    applyBlogBlockFormat(blogFormatBlock.value);
-    blogFormatBlock.value = "";
-  });
-  blogFormatColor.addEventListener("change", () => {
-    if (blogFormatColor.value === "custom") {
-      rememberBlogMarkdownSelection();
-      blogCustomColor.hidden = false;
-      blogCustomColorStatus.textContent = "";
-      blogCustomColorValue.focus();
-      blogFormatColor.value = "";
-    } else if (blogFormatColor.value) {
-      blogCustomColor.hidden = true;
-      rememberBlogMarkdownSelection();
-      wrapBlogSelection(
-        `{{color:${blogFormatColor.value}|`,
-        "}}",
-      );
-      blogFormatColor.value = "";
-    }
-  });
-  document.querySelector("#blog-custom-color-apply").addEventListener("click", () => {
-    const color = window.BITS_MARKDOWN.hexColor(blogCustomColorValue.value);
-    if (!color) {
-      blogCustomColorStatus.textContent = "Enter RGB, RGBA, RRGGBB, or RRGGBBAA, optionally prefixed with #.";
-      blogCustomColorValue.focus();
-      return;
-    }
-    blogCustomColorStatus.textContent = "";
-    wrapBlogSelection(`{{color:${color}|`, "}}", "text", blogPostMarkdownSelection);
-  });
-  document.querySelector("#blog-custom-color-cancel").addEventListener("click", () => {
-    blogCustomColor.hidden = true;
-    blogCustomColorStatus.textContent = "";
-    blogPostMarkdown.focus();
-  });
-  blogCustomColorValue.addEventListener("input", () => {
-    blogCustomColorStatus.textContent = "";
-  });
-  blogCustomColorValue.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      document.querySelector("#blog-custom-color-apply").click();
-    }
-  });
-  blogFormatFont.addEventListener("change", () => {
-    if (blogFormatFont.value === "custom") {
-      document.querySelector("#blog-custom-font").hidden = false;
-      document.querySelector("#blog-custom-font-status").textContent = "";
-      document.querySelector("#blog-custom-font-family").focus();
-      blogFormatFont.value = "";
-    } else if (blogFormatFont.value) {
-      document.querySelector("#blog-custom-font").hidden = true;
-      wrapBlogSelection(
-        `{{font:${blogFormatFont.value}|`,
-        "}}",
-      );
-      blogFormatFont.value = "";
-    }
-  });
-  document.querySelector("#blog-custom-font-apply").addEventListener("click", () => {
-    const family = window.BITS_MARKDOWN.customFontFamily(document.querySelector("#blog-custom-font-family").value);
-    if (!family) {
-      document.querySelector("#blog-custom-font-status").textContent =
-        "Enter font names separated by commas (up to 200 characters), without CSS rules, URLs, or markup.";
-      document.querySelector("#blog-custom-font-family").focus();
-      return;
-    }
-    wrapBlogSelection(`{{font:custom:${family}|`, "}}");
-  });
-  document.querySelector("#blog-custom-font-cancel").addEventListener("click", () => {
-    document.querySelector("#blog-custom-font").hidden = true;
-    document.querySelector("#blog-custom-font-status").textContent = "";
-    blogPostMarkdown.focus();
-  });
-  document.querySelector("#blog-custom-font-family").addEventListener("input", () => {
-    document.querySelector("#blog-custom-font-status").textContent = "";
-  });
-  document.querySelector("#blog-custom-font-family").addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      document.querySelector("#blog-custom-font-apply").click();
-    }
-  });
-  blogFormatSize.addEventListener("change", () => {
-    if (blogFormatSize.value) {
-      wrapBlogSelection(
-        `{{size:${blogFormatSize.value}|`,
-        "}}",
-      );
-      blogFormatSize.value = "";
-    }
-  });
-  blogImageUrl.addEventListener("click", () => openBlogImageDialog());
-  blogImageUpload.addEventListener("click", () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/jpeg,image/png,image/webp,image/gif";
-    input.addEventListener("change", () => {
-      const [file] = input.files;
-      if (file) {
-        uploadBlogImage(file);
-      }
-    }, { once: true });
-    input.click();
-  });
-  blogImageForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const formData = new FormData(blogImageForm);
-    const url = String(formData.get("url") ?? "").trim();
-    const alt = String(formData.get("alt") ?? "").trim();
-    const caption = String(formData.get("caption") ?? "").trim();
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol !== "https:") {
-        throw new Error("Image URLs must use HTTPS.");
-      }
-    } catch {
-      setAdminStatus(blogAdminStatus, "Image URL must be a valid HTTPS address.", "error");
-      return;
-    }
-    if (!alt) {
-      setAdminStatus(blogAdminStatus, "Image alt text is required.", "error");
-      return;
-    }
-    insertBlogImage(url, alt, caption);
-    pendingBlogImagePath = "";
-    blogImageDialog.close();
-    setAdminStatus(blogAdminStatus, "Image inserted into the post.", "success");
-  });
-  document.querySelector("[data-blog-image-cancel]").addEventListener("click", () => {
-    blogImageDialog.close();
-  });
-  blogImageDialog.addEventListener("close", discardPendingBlogImage);
-  blogPostForm.elements.title.addEventListener("input", () => {
-    if (!blogPostForm.elements.id.value) {
-      blogPostForm.elements.slug.value = slugifyBlogTitle(
-        blogPostForm.elements.title.value,
-      );
-    }
-  });
-  blogPostNew.addEventListener("click", resetBlogEditor);
-  function adminDraftSnapshot() {
-    const date = blogPostForm.elements.published_at.value;
-    return {
-      title: blogPostForm.elements.title.value,
-      slug: blogPostForm.elements.slug.value.trim().toLowerCase(),
-      excerpt: blogPostForm.elements.excerpt.value,
-      body_markdown: blogPostMarkdown.value,
-      body_rich: currentBlogRich,
-      published_at: date === blogLoadedTimeValue ? blogLoadedTime || null : date ? new Date(date).toISOString() : null,
-      ...window.BITS_BLOG_TAXONOMY.captureFields(blogPostForm, currentBlogState?.snapshot, blogTaxonomyCatalog),
-    };
-  }
   async function blogRpc(name, args, epoch) {
     const { data, error } = await adminClient.rpc(name, args);
     if (error) throw Object.assign(new Error(error.message), { code: error.code });
     if (epoch !== blogAuthEpoch) throw new Error("Your Admin session changed. Reopen the saved draft after signing in.");
     return data;
   }
-  async function saveAdminDraft(epoch) {
-    const submitted = adminDraftSnapshot();
-    window.BITS_BLOG_TAXONOMY.read(submitted);
-    if (submitted.body_rich) window.BITS_BLOG_CONTENT.validate(submitted.body_rich);
-    if (!currentBlogState) {
-      currentBlogState = await blogRpc("load_blog_draft", { p_id: blogPostForm.elements.id.value || null }, epoch);
-    }
-    const requestId = crypto.randomUUID();
-    const state = await blogRpc("save_blog_draft", {
-      p_id: currentBlogState.draft_id, p_expected_version: currentBlogVersion,
-      p_base_public_version: currentBlogState.base_public_version, p_snapshot: submitted,
-      p_request_id: requestId, p_checkpoint: true,
-    }, epoch);
-    if (state?.request_id !== requestId || !state.version || state.draft_id !== currentBlogState.draft_id) throw new Error("Draft save could not be confirmed. Reload the latest private draft before retrying.");
-    currentBlogState = state; currentBlogVersion = state.version;
-    const unchanged = JSON.stringify(submitted) === JSON.stringify(adminDraftSnapshot());
-    if (unchanged) selectBlogPost(blogEditorPost(state));
-    await loadBlogPosts();
-    return { state, unchanged };
-  }
-  function blogButtonsBusy(busy) {
-    blogOperationBusy = busy; blogPostSave.disabled = busy;
-    document.querySelector("#blog-post-publish").disabled = busy;
-    document.querySelector("#blog-post-unpublish").disabled = busy || (!currentBlogState?.live?.published && !currentBlogState?.scheduled_at);
-  }
-  blogPostForm.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (blogOperationBusy) return;
+  document.querySelector("#blog-post-unpublish").addEventListener("click", async () => {
+    if (blogOperationBusy || !currentBlogState) return;
     const epoch = blogAuthEpoch;
+    const identity = currentBlogState.draft_id;
     try {
-      blogButtonsBusy(true); setAdminStatus(blogAdminStatus, "Saving private draft...");
-      const saved = await saveAdminDraft(epoch);
-      setAdminStatus(blogAdminStatus, saved.unchanged ? "Private draft saved. Public content is unchanged." : "Private draft saved. Your newer Admin edits remain unsaved.", "success");
-    } catch (error) { setAdminStatus(blogAdminStatus, `Draft save failed: ${error.message}. Reload the latest draft before retrying an interrupted save.`, "error"); }
-    finally { blogButtonsBusy(false); }
+      blogButtonsBusy(true);
+      const current = await blogRpc("load_blog_draft", { p_id: identity }, epoch);
+      if (!window.confirm("Unpublish this article and cancel any approved schedule? The private draft and history are retained.")) return;
+      const requestId = crypto.randomUUID();
+      const state = await blogRpc("unpublish_blog_draft", { p_id: identity, p_expected_version: current.version, p_request_id: requestId }, epoch);
+      if (state?.request_id !== requestId || !state.version || state.draft_id !== identity) throw new Error("Publication response could not be confirmed. Refresh the latest draft.");
+      currentBlogState = state;
+      if (await loadBlogPosts(identity)) {
+        setAdminStatus(blogAdminStatus, "Article unpublished. Private draft and history retained.", "success");
+      }
+    } catch (error) {
+      console.error("Unable to unpublish blog post:", error);
+      setAdminStatus(blogAdminStatus, `Publication failed: ${error.message}. Refresh the latest private draft if the response was interrupted.`, "error");
+    } finally { blogButtonsBusy(false); }
   });
-  for (const [buttonId, operation] of [["blog-post-publish", "publish_blog_draft"], ["blog-post-unpublish", "unpublish_blog_draft"]]) {
-    document.querySelector(`#${buttonId}`).addEventListener("click", async () => {
-      if (blogOperationBusy) return;
-      const epoch = blogAuthEpoch;
-      try {
-        blogButtonsBusy(true);
-        const saved = await saveAdminDraft(epoch);
-        if (!saved.unchanged) throw new Error("Newer local edits remain unsaved. Save them before changing publication.");
-        const current = await blogRpc("load_blog_draft", { p_id: saved.state.draft_id }, epoch);
-        const drift = Boolean(current.live) && current.base_public_version !== current.live.updated_at;
-        const message = operation === "unpublish_blog_draft" ? "Unpublish this article and cancel any approved schedule? The private draft and history are retained."
-          : drift ? "The live article changed since this draft started. Publish this whole draft over the current live article?"
-          : "Publish this saved revision? A future publication time schedules it; any current live article remains visible until then.";
-        if (!window.confirm(message)) return;
-        const requestId = crypto.randomUUID();
-        const args = { p_id: saved.state.draft_id, p_expected_version: saved.state.version, p_request_id: requestId };
-        if (operation === "publish_blog_draft") Object.assign(args, { p_expected_public_version: current.live?.updated_at || null, p_accept_live_change: drift });
-        const state = await blogRpc(operation, args, epoch);
-        if (state?.request_id !== requestId || !state.version) throw new Error("Publication response could not be confirmed. Reload the latest draft.");
-        currentBlogState = state; currentBlogVersion = state.version;
-        await loadBlogPosts();
-        if (JSON.stringify(adminDraftSnapshot()) === JSON.stringify(saved.state.snapshot)) selectBlogPost(blogEditorPost(state));
-        setAdminStatus(blogAdminStatus, operation === "unpublish_blog_draft" ? "Article unpublished. Private draft and history retained." : state.scheduled_at ? "Revision scheduled. Current live content stays visible until due." : "Revision published to live readers.", "success");
-      } catch (error) { setAdminStatus(blogAdminStatus, `Publication failed: ${error.message}. Reload the latest private draft if the response was interrupted.`, "error"); }
-      finally { blogButtonsBusy(false); }
-    });
-  }
   blogPostDelete.addEventListener("click", async () => {
-    const id = blogPostForm.elements.id.value;
-    const title = blogPostForm.elements.title.value.trim();
-    if (!id || !window.confirm(`Delete "${title}", its private draft, retained history and approved schedule permanently?`)) {
-      return;
-    }
-    blogPostDelete.disabled = true;
-    setAdminStatus(blogAdminStatus, "Deleting blog post...");
-    const { error } = currentBlogState?.post_id ? await adminClient.from("site_blog_posts").delete().eq("id", currentBlogState.post_id)
-      : await adminClient.rpc("delete_blog_draft", { p_id: id, p_expected_version: currentBlogVersion });
-    if (error) {
+    if (blogOperationBusy || !currentBlogState) return;
+    const selected = currentBlogState;
+    const epoch = blogAuthEpoch;
+    if (!window.confirm(`Delete "${selected.snapshot.title || "Untitled draft"}", its private draft, retained history and approved schedule permanently?`)) return;
+    try {
+      blogButtonsBusy(true);
+      setAdminStatus(blogAdminStatus, "Deleting blog post...");
+      if (selected.post_id) {
+        const { data, error } = await adminClient.from("site_blog_posts").delete().eq("id", selected.post_id).select("id");
+        if (error) throw new Error(error.message);
+        if (!Array.isArray(data) || data.length !== 1 || data[0].id !== selected.post_id) throw new Error("Deletion could not be confirmed. Refresh posts before retrying.");
+        if (epoch !== blogAuthEpoch) throw new Error("Your Admin session changed. Sign in and refresh posts.");
+      } else {
+        await blogRpc("delete_blog_draft", { p_id: selected.draft_id, p_expected_version: selected.version }, epoch);
+      }
+      resetBlogEditor();
+      if (await loadBlogPosts()) {
+        setAdminStatus(blogAdminStatus, "Post deleted. Browser readers hide it after a successful live check; deploy to remove static copies and RSS entries.", "success");
+      }
+    } catch (error) {
       console.error("Unable to delete blog post:", error);
-      blogPostDelete.disabled = false;
-      setAdminStatus(
-        blogAdminStatus,
-        `Blog post deletion failed: ${error.message}`,
-        "error",
-      );
-      return;
-    }
-    resetBlogEditor();
-    await loadBlogPosts();
-    setAdminStatus(blogAdminStatus, "Post deleted. Browser readers hide it after a successful live check; deploy to remove static copies and RSS entries.", "success");
+      setAdminStatus(blogAdminStatus, `Blog post deletion failed: ${error.message}`, "error");
+    } finally { blogButtonsBusy(false); }
   });
   arcadeSettingsForm.addEventListener("submit", async (event) => {
     event.preventDefault();

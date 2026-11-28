@@ -904,7 +904,6 @@ body.admin-center.ac-panel-open {
 }
 
 .admin-center textarea.hardware-import-script,
-.admin-center .admin-form #blog-post-markdown,
 .admin-center .admin-form textarea[name$="markdown"],
 .admin-center .admin-form textarea[id$="json"],
 .admin-center .admin-form textarea[readonly] {
@@ -958,7 +957,6 @@ body.admin-center.ac-panel-open {
 .admin-center .admin-form button,
 .admin-center .repeatable-admin-actions button,
 .admin-center .message-actions button,
-.admin-center .blog-format-toolbar button,
 .admin-center .ac-secondary,
 .admin-center .ac-primary,
 .admin-center .ac-danger,
@@ -985,7 +983,6 @@ body.admin-center.ac-panel-open {
 .admin-center .admin-form button:hover,
 .admin-center .repeatable-admin-actions button:hover,
 .admin-center .message-actions button:hover,
-.admin-center .blog-format-toolbar button:hover,
 .admin-center .ac-secondary:hover,
 .admin-center .ac-button:hover {
   color: var(--ac-ink);
@@ -1174,123 +1171,11 @@ body.admin-center.ac-panel-open {
 }
 
 .admin-center .blog-admin-posts,
-.admin-center .blog-admin-preview,
 .admin-center .short-link-admin-entry {
   border: 0;
   border-radius: 8px;
   background: var(--ac-surface);
   box-shadow: var(--ac-shadow-4);
-}
-
-.admin-center .blog-admin-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  min-width: 0;
-  min-height: 0;
-  border: 1px solid var(--ac-stroke);
-  border-radius: 8px;
-  background: var(--ac-surface);
-}
-
-.blog-editor-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px;
-}
-
-.admin-center .blog-admin-workspace .blog-format-toolbar {
-  position: sticky;
-  top: 48px;
-  z-index: 10;
-  margin: 0;
-  border: 0;
-  border-block: 1px solid var(--ac-stroke);
-  background: var(--ac-surface);
-  box-shadow: var(--ac-shadow-4);
-}
-
-.admin-center .blog-admin-workspace #blog-post-markdown {
-  display: block;
-  width: 100%;
-  height: 55vh;
-  min-height: 260px;
-  max-height: none;
-  margin: 0;
-  padding: 14px;
-  border: 0;
-  border-radius: 0 0 8px 8px;
-  resize: vertical;
-  line-height: 1.65;
-}
-
-.admin-center #blog-preview-panel {
-  min-height: 0;
-  max-height: none;
-  overflow: visible;
-  padding: 16px;
-}
-
-#blog-preview-panel[hidden] {
-  display: none;
-}
-
-.blog-preview-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-block: 12px;
-}
-
-.blog-preview-controls label {
-  flex: 1 1 160px;
-  min-width: 0;
-}
-
-.blog-preview-controls .theme-picker {
-  flex: 1 1 100%;
-}
-
-.blog-preview-controls select {
-  width: 100%;
-  min-width: 0;
-}
-
-#blog-preview-help {
-  color: var(--ac-muted);
-  font-size: 13px;
-}
-
-#blog-preview-frame {
-  display: block;
-  width: 100%;
-  height: 65vh;
-  min-height: 320px;
-  border: 1px solid var(--ac-stroke);
-  border-radius: 4px;
-  background: var(--ac-surface);
-}
-
-@media (max-width: 700px) {
-  .admin-center .blog-admin-workspace .blog-format-toolbar {
-    gap: 4px;
-    padding: 6px;
-  }
-
-  .admin-center .blog-admin-workspace .blog-format-toolbar > div {
-    min-width: 0;
-  }
-
-  .admin-center .blog-admin-workspace .blog-format-toolbar select {
-    max-width: 140px;
-  }
-
-  .admin-center #blog-preview-panel {
-    padding: 10px;
-  }
 }
 
 .admin-center .blog-admin-post-button {
@@ -2192,9 +2077,7 @@ body.admin-center.ac-panel-open {
 
 #message-markup-toolbar #message-weight-help,
 #message-markup-toolbar #message-defaults > p,
-#message-custom-font > p,
-#blog-custom-color > p,
-#blog-custom-font > p {
+#message-custom-font > p {
   flex-basis: 100%;
   margin: 4px;
   font-size: 12px;
@@ -2223,41 +2106,20 @@ body.admin-center.ac-panel-open {
   border-top: 1px solid var(--ac-stroke);
 }
 
-#message-markup-toolbar #message-custom-font label,
-#blog-custom-color label,
-#blog-custom-font label {
+#message-markup-toolbar #message-custom-font label {
   display: grid;
   gap: 4px;
   width: min(100%, 300px);
 }
 
-#message-custom-font-status,
-#blog-custom-color-status,
-#blog-custom-font-status {
+#message-custom-font-status {
   overflow-wrap: anywhere;
-}
-
-#blog-custom-color-picker {
-  width: 100%;
-  height: 44px;
-  padding: 4px;
-  cursor: pointer;
-}
-
-.admin-center #blog-custom-font,
-.admin-center #blog-custom-color {
-  flex-basis: 100%;
-  align-items: center;
-  min-width: 0;
-  padding-block: 8px;
 }
 
 #message-pool-reset[hidden],
 #message-pool-delete[hidden],
 #message-pool-dates[hidden],
-#message-markup-toolbar [hidden],
-#blog-custom-color[hidden],
-#blog-custom-font[hidden] {
+#message-markup-toolbar [hidden] {
   display: none;
 }
 

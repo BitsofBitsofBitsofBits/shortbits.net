@@ -66,7 +66,7 @@
     { route: "social-links", sourceId: "social-links-editor", label: "Social links", group: "content", icon: "link", description: "Edit social links, icons, site visibility, and display order.", keywords: "social icons links personal professional order" },
     { route: "changelog", sourceId: "changelog-editor", label: "Changelog", group: "content", icon: "history", description: "Manage the public deployment history.", keywords: "releases updates" },
     { route: "messages", sourceId: "message-library-editor", label: "Message library", group: "content", icon: "note", description: "Edit rotating, seasonal, boot, shutdown, and hardware-monitor messages.", keywords: "status activities weights rarity rainbow holidays text" },
-    { route: "blog", sourceId: "blog-editor", label: "Blog", group: "content", icon: "edit", description: "Write, preview, draft, and publish Markdown posts.", keywords: "posts markdown articles" },
+    { route: "blog", sourceId: "blog-editor", label: "Blog", group: "content", icon: "edit", description: "Manage posts and open the visual writer for private drafts and publishing.", keywords: "posts visual writer articles tags series" },
     { route: "featured-project", sourceId: "featured-project-editor", label: "Featured project", group: "showcase", icon: "chip", description: "Publish or hide FEATURED_PROCESS on Online.", keywords: "feature project source showcase" },
     { route: "games", sourceId: "games-editor", label: "Games", group: "showcase", icon: "game", description: "Manage the public favorite-games library.", keywords: "library favorites" },
     { route: "creators", sourceId: "creators-editor", label: "Creators", group: "showcase", icon: "person", description: "Curate CREATOR.FEED, channel links, and latest YouTube uploads.", keywords: "youtube twitch videos channels content creators" },
@@ -612,10 +612,6 @@
         queueMicrotask(() => { invalidPending = false; });
       }, true);
     });
-    document.querySelector("#blog-admin-list").addEventListener("click", (event) => {
-      if (event.target.closest(".blog-admin-post-button")) showSubsection("blog", "editor");
-    }, true);
-    document.querySelector("#blog-post-new").addEventListener("click", () => showSubsection("blog", "editor"), true);
   }
 
   // Suite bar
@@ -843,7 +839,7 @@
     ".ac-module summary",
     ".ac-module .admin-checkbox",
   ].join(",");
-  const userContentSelector = ".message-card, .short-link-admin-heading, .blog-admin-post-button, .hardware-devices, .blog-admin-preview, .ac-message-detail";
+  const userContentSelector = ".message-card, .short-link-admin-heading, .blog-admin-post-button, .hardware-devices, .ac-message-detail";
 
   function toSentenceCase(text) {
     const match = text.match(/^(\s*)(.*?)(\s*)$/s);

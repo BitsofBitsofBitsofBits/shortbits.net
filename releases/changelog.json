@@ -1,10 +1,10 @@
 {
-  "release_id": "blog-reading-width-v1",
-  "version": "2.0.6",
+  "release_id": "blog-visual-only-writer-v1",
+  "version": "2.0.7",
   "notes": [
     {
-      "title": "Choose your blog reading width",
-      "summary": "A balanced Comfortable view leaves margins on very large displays without returning to the old narrow column. Blog Theme settings now offers Comfortable, Wide, and Full width, remembered only in your browser across articles and the archive. Phones keep their compact gutters; theme fonts, colors, article formatting and the Table of Contents stay intact."
+      "title": "One visual blog writer",
+      "summary": "New posts and edits open directly in the visual writer, replacing the separate Admin Markdown form. Private autosave, history, tags, series and explicit publishing stay in the writer; Admin retains post management. Existing Markdown and backups remain intact, with protected legacy sections and explicit lossless import."
     }
   ]
 }

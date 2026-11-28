@@ -524,15 +524,30 @@ try {
     assert.equal(await page.evaluate(() => window.__fixture.row.body_markdown), "{{font:display|Keep my custom font}}");
     const parent = await context.newPage();
     parent.on("pageerror", error => errors.push(`Admin: ${error.message}`));
-    await parent.goto(`${server.origin}/admin/#/blog`);
-    await parent.evaluate(() => {
-      loginView.hidden = true; inboxView.hidden = false;
-      const form = document.querySelector("#blog-post-form");
-      for (let node = form; node && node !== document.body; node = node.parentElement) { node.hidden = false; node.inert = false; }
-      for (const [name, value] of Object.entries({ id: "fixture", title: "Unsaved Admin title", slug: "admin-draft", excerpt: "Transferred privately", body_markdown: "Unsaved **Admin** source" })) form.elements[name].value = value;
-    });
+    await context.route("**/legacy-admin-handoff", route => route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Old-tab handoff compatibility fixture</title>
+        <form id="blog-post-form"><input name="title" value="Unsaved Admin title"><input name="tags"><button id="blog-writer-open" type="button">Open writer</button></form>
+        <p id="handoff-status"></p><script>
+        document.querySelector("#blog-writer-open").addEventListener("click", () => {
+          const form = document.querySelector("form");
+          const fingerprint = () => JSON.stringify([...new FormData(form)]);
+          const initial = fingerprint(), channel = crypto.randomUUID();
+          const writer = window.open("/admin/blog-writer/?channel=" + channel, "_blank");
+          window.addEventListener("message", event => {
+            if (event.origin !== location.origin || event.source !== writer || event.data?.channel !== channel) return;
+            if (event.data.type === "bits:writer-ready") writer.postMessage({ type: "bits:writer-draft", channel,
+              post: { id: "fixture", title: "Unsaved Admin title", slug: "admin-draft", excerpt: "Transferred privately",
+                body_markdown: "Unsaved **Admin** source", body_rich: null, published_at: null, draft_version: null, tags: [], series: null, series_order: null } }, location.origin);
+            if (event.data.type === "bits:writer-draft-saved" && initial !== fingerprint()) {
+              document.querySelector("#handoff-status").textContent = "Your separate Admin edits remain here";
+            }
+          });
+        });
+        <\/script>`,
+    }));
+    await parent.goto(`${server.origin}/legacy-admin-handoff`);
     assert.deepEqual(errors, []);
-    assert.equal(await parent.evaluate(() => Boolean(adminClient)), true);
     const [popup] = await Promise.all([parent.waitForEvent("popup"), parent.locator("#blog-writer-open").click()]);
     await popup.waitForFunction(() => document.querySelector("#writer-title")?.value === "Unsaved Admin title");
     assert.equal(await popup.getByRole("textbox", { name: "Title", exact: true }).inputValue(), "Unsaved Admin title");

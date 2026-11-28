@@ -16,7 +16,6 @@
     <script src="/shared/scripts/markdown.js?v=markdown-2" defer></script>
     <script src="/shared/scripts/blog-content.js" defer></script>
     <script src="/shared/scripts/blog-taxonomy.js" defer></script>
-    <script src="/admin/scripts/blog-paste.js?v=blog-paste-1" defer></script>
     <script src="/shared/scripts/shortbits.js?v=shortbits-1" defer></script>
     <script src="/shared/scripts/seasonal-calendar.js?v=calendar-1" defer></script>
     <script src="/shared/scripts/message-text.js?v=messages-1" defer></script>
@@ -638,7 +637,7 @@
         <section id="blog-editor" class="profile-editor" aria-labelledby="blog-editor-heading" data-admin-default-view="posts">
           <div class="section-label">
             <h2 id="blog-editor-heading">BLOG.LOG</h2>
-            <span>MARKDOWN PUBLISHING CONSOLE</span>
+            <span>VISUAL WRITING AND POST MANAGEMENT</span>
           </div>
           <p class="admin-subtitle" data-admin-view="publishing" data-admin-view-label="Publishing status">Publishing saves to the live database. Browser readers check for current public posts on load, on return to the page, and every minute while visible; edits and same-slug recreations do not need a deployment. New posts appear in the live archive through the live reader until their static route is generated. Deletions, unpublishing, and future scheduling hide an article after a successful live check. Run a deployment to refresh initial HTML, no-JavaScript copies, search/social previews, the RSS feed, and sitemap. Those static copies remain public without JavaScript or during an outage until deployment removes them; this is not immediate removal of previously public content.</p>
           <div class="repeatable-admin-actions" data-admin-view="publishing" data-admin-view-label="Publishing status">
@@ -652,177 +651,24 @@
               <div class="repeatable-admin-actions">
                 <h3 id="blog-admin-posts-heading">POSTS</h3>
                 <button id="blog-post-new" type="button">+ NEW_POST</button>
+                <button id="blog-posts-refresh" type="button">REFRESH POSTS</button>
               </div>
               <div id="blog-admin-list" class="blog-admin-list"></div>
             </aside>
-            <form id="blog-post-form" class="admin-form blog-admin-form" data-admin-view="editor" data-admin-view-label="Editor" novalidate>
-              <button id="blog-writer-open" type="button">OPEN VISUAL WRITER</button>
-              <p id="blog-writer-help">The visual writer autosaves private drafts and keeps version history. Publishing remains explicit. This Markdown form saves private drafts manually.</p>
-              <input name="id" type="hidden">
-              <div class="content-admin-profile-grid">
-                <label>
-                  <span>TITLE</span>
-                  <input name="title" maxlength="160" required>
-                </label>
-                <label>
-                  <span>SLUG</span>
-                  <input name="slug" minlength="3" maxlength="100" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required>
-                </label>
-                <label>
-                  <span>PUBLISH DATE</span>
-                  <input name="published_at" type="datetime-local">
-                </label>
-              </div>
-              <div class="content-admin-profile-grid">
-                <label><span>TAGS</span><input name="tags" maxlength="1620" list="blog-tag-suggestions" aria-describedby="blog-taxonomy-help"></label>
-                <datalist id="blog-tag-suggestions" data-taxonomy-suggestions="tags"></datalist>
-                <label><span>SERIES</span><input name="series" maxlength="160" list="blog-series-suggestions" aria-describedby="blog-taxonomy-help"></label>
-                <datalist id="blog-series-suggestions" data-taxonomy-suggestions="series"></datalist>
-                <label><span>SERIES READING ORDER</span><input name="series_order" type="number" min="1" max="100000" step="1"></label>
-              </div>
-              <p id="blog-taxonomy-help">Optional: up to ten comma-separated tags and one series. Choose a suggestion or type a new name. Assignments stay private until Publish revision.</p>
-              <label>
-                <span>EXCERPT</span>
-                <textarea name="excerpt" maxlength="500" required></textarea>
-              </label>
-              <output id="blog-publication-state">PRIVATE DRAFT</output>
-              <div class="blog-admin-workspace">
-              <div class="blog-editor-heading">
-                <label for="blog-post-markdown">MARKDOWN</label>
-                <button id="blog-preview-toggle" type="button" aria-expanded="false" aria-controls="blog-preview-panel">SHOW PREVIEW</button>
-              </div>
-              <div class="blog-format-toolbar" role="toolbar" aria-label="Post formatting">
-                <label>
-                  <span class="visually-hidden">Text style</span>
-                  <select id="blog-format-block" aria-label="Text style">
-                    <option value="">TEXT STYLE</option>
-                    <option value="heading-2">HEADING</option>
-                    <option value="heading-3">SUBHEADING</option>
-                    <option value="quote">QUOTE</option>
-                    <option value="code-block">CODE BLOCK</option>
-                  </select>
-                </label>
-                <div role="group" aria-label="Inline formatting">
-                  <button type="button" data-blog-format="bold" title="Bold (Ctrl+B / Command+B)" aria-keyshortcuts="Control+b Meta+b" aria-label="Bold selected text"><strong>B</strong></button>
-                  <button type="button" data-blog-format="italic" title="Italic (Ctrl+I / Command+I)" aria-keyshortcuts="Control+i Meta+i" aria-label="Italicize selected text"><em>I</em></button>
-                  <button type="button" data-blog-format="underline" title="Underline (Ctrl+U / Command+U)" aria-keyshortcuts="Control+u Meta+u" aria-label="Underline selected text"><u>U</u></button>
-                  <button type="button" data-blog-format="strike" title="Strikethrough (Ctrl+Shift+X / Command+Shift+X)" aria-keyshortcuts="Control+Shift+x Meta+Shift+x" aria-label="Strike through selected text"><s>S</s></button>
-                  <button type="button" data-blog-format="highlight" title="Highlight (Ctrl+Shift+H / Command+Shift+H)" aria-keyshortcuts="Control+Shift+h Meta+Shift+h" aria-label="Highlight selected text">HL</button>
-                  <button type="button" data-blog-format="inline-code" title="Inline code (Ctrl+Shift+C / Command+Shift+C)" aria-keyshortcuts="Control+Shift+c Meta+Shift+c" aria-label="Format selected text as inline code">&lt;/&gt;</button>
-                </div>
-                <div role="group" aria-label="Lists and links">
-                  <button type="button" data-blog-format="bullet-list">LIST</button>
-                  <button type="button" data-blog-format="number-list">1. LIST</button>
-                  <button type="button" data-blog-format="task-list">TASKS</button>
-                  <button type="button" data-blog-format="table">TABLE</button>
-                  <button type="button" data-blog-format="link" title="Link (Ctrl+K / Command+K)" aria-keyshortcuts="Control+k Meta+k">LINK</button>
-                </div>
-                <label>
-                  <span class="visually-hidden">Text color</span>
-                  <select id="blog-format-color" aria-label="Text color">
-                    <option value="">COLOR</option>
-                    <option value="accent">ACCENT</option>
-                    <option value="red">RED</option>
-                    <option value="orange">ORANGE</option>
-                    <option value="yellow">YELLOW</option>
-                    <option value="green">GREEN</option>
-                    <option value="cyan">CYAN</option>
-                    <option value="blue">BLUE</option>
-                    <option value="#553fff">BLURPLE</option>
-                    <option value="purple">PURPLE</option>
-                    <option value="pink">PINK</option>
-                    <option value="rainbow">RAINBOW</option>
-                    <option value="custom">CUSTOM HEX...</option>
-                  </select>
-                </label>
-                <div id="blog-custom-color" role="group" aria-label="Custom text color" hidden>
-                  <label>Color picker<input id="blog-custom-color-picker" type="color" value="#ff8800" aria-describedby="blog-custom-color-help"></label>
-                  <label>Hex color<input id="blog-custom-color-value" type="text" maxlength="9" placeholder="ff8800 or #ff8800" aria-describedby="blog-custom-color-help" spellcheck="false"></label>
-                  <button id="blog-custom-color-apply" type="button">APPLY COLOR</button>
-                  <button id="blog-custom-color-cancel" type="button">CANCEL</button>
-                  <p id="blog-custom-color-help">Enter RGB, RGBA, RRGGBB, or RRGGBBAA, with or without #. The optional alpha channel controls transparency. The picker changes RGB while preserving Hex alpha.</p>
-                  <p id="blog-custom-color-status" role="status" aria-live="polite"></p>
-                </div>
-                <label>
-                  <span class="visually-hidden">Font family</span>
-                  <select id="blog-format-font" aria-label="Font family">
-                    <option value="">FONT</option>
-                  </select>
-                </label>
-                <div id="blog-custom-font" role="group" aria-label="Custom font" hidden>
-                  <label>Custom font<input id="blog-custom-font-family" type="text" maxlength="200" placeholder="Aptos, Arial, sans-serif" aria-describedby="blog-custom-font-help"></label>
-                  <button id="blog-custom-font-apply" type="button">APPLY FONT</button>
-                  <button id="blog-custom-font-cancel" type="button">CANCEL</button>
-                  <p id="blog-custom-font-help">Installed font names only, separated by commas. Fonts are not downloaded; visitors without them use fallbacks.</p>
-                  <p id="blog-custom-font-status" role="status" aria-live="polite"></p>
-                </div>
-                <label>
-                  <span class="visually-hidden">Text size</span>
-                  <select id="blog-format-size" aria-label="Text size">
-                    <option value="">SIZE</option>
-                    <option value="small">SMALL</option>
-                    <option value="normal">NORMAL</option>
-                    <option value="large">LARGE</option>
-                    <option value="huge">HUGE</option>
-                  </select>
-                </label>
-                <div role="group" aria-label="Images">
-                  <button id="blog-image-url" type="button">IMAGE URL</button>
-                  <button id="blog-image-upload" type="button">UPLOAD IMAGE</button>
-                </div>
-              </div>
-                <textarea id="blog-post-markdown" name="body_markdown" maxlength="200000" aria-describedby="blog-shortcuts-help" required></textarea>
-              </div>
-              <section id="blog-preview-panel" class="blog-admin-preview" aria-labelledby="blog-preview-heading" hidden>
-                <h3 id="blog-preview-heading">POST PREVIEW</h3>
-                <div class="blog-preview-controls">
-                  <label>Theme<select id="blog-preview-theme"></select></label>
-                  <label>Variant<select id="blog-preview-variant"></select></label>
-                  <label>Color scheme<select id="blog-preview-scheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
-                </div>
-                <p id="blog-preview-help">Preview your unsaved post in any site theme, including seasonal themes. These choices do not change Admin appearance or your saved site preferences. Experimental desktop layouts preview their article styling only.</p>
-                <p id="blog-preview-status" role="status" aria-live="polite"></p>
-                <iframe id="blog-preview-frame" title="Themed preview of your unsaved blog post" sandbox="allow-same-origin allow-scripts"></iframe>
-              </section>
-              <p class="blog-markdown-help">
-                Supports headings, emphasis, links, images, task lists, tables, blockquotes, code, highlighting,
-                named and hex colors (for example, <code>{{color:#ff8800|text}}</code>), rainbow text, sizes, and curated fonts. Use <code>&lt;br&gt;</code> for an explicit line break. Other raw HTML is displayed as text.
-              </p>
-              <p class="blog-markdown-help">Pasting rich text converts supported formatting to Markdown, including bold, italics, links, colors, headings, quotes, lists, and tables. To quote selected lines, choose Quote from the text style menu or start a line with <code>&gt; </code>. Use Ctrl+Shift+V (Command+Shift+V on macOS) to paste plain text where supported by your browser. Images are not uploaded by paste.</p>
-              <p id="blog-shortcuts-help" class="blog-markdown-help">Keyboard shortcuts while editing Markdown: Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+Shift+X strikethrough, Ctrl+Shift+C inline code, Ctrl+Shift+H highlight, Ctrl+K insert a link (asks for a URL). On macOS use Command instead of Ctrl. Select text first; without a selection, inserts selected placeholder text. Shortcuts apply markup, do not toggle it off, and do not save the draft.</p>
+            <div id="blog-post-manager" class="admin-form blog-admin-form" data-admin-view="posts" data-admin-view-label="Posts">
+              <h3 id="blog-selected-title">SELECT A POST</h3>
+              <p id="blog-selected-excerpt">Open a post or create a new one in the visual writer.</p>
+              <p id="blog-writer-help">The visual writer is the blog's authoring interface. It autosaves private drafts, keeps version history, and manages tags, series and scheduling. Publishing remains explicit. Existing Markdown stays protected until you explicitly import it.</p>
+              <output id="blog-publication-state">NO POST SELECTED</output>
               <p id="blog-admin-status" class="form-status" role="status" aria-live="polite"></p>
               <div class="repeatable-entry-actions">
-                <button id="blog-post-delete" class="repeatable-entry-remove" type="button" disabled>DELETE</button>
-                <button id="blog-post-save" type="submit">&gt; SAVE_DRAFT</button>
-                <button id="blog-post-publish" type="button">PUBLISH REVISION</button>
+                <button id="blog-writer-open" type="button" disabled>OPEN VISUAL WRITER</button>
                 <button id="blog-post-unpublish" type="button" disabled>UNPUBLISH</button>
+                <button id="blog-post-delete" class="repeatable-entry-remove" type="button" disabled>DELETE</button>
               </div>
-            </form>
+            </div>
           </div>
         </section>
-
-        <dialog id="blog-image-dialog" class="blog-image-dialog" aria-labelledby="blog-image-dialog-heading">
-          <form id="blog-image-form" class="admin-form" method="dialog">
-            <h2 id="blog-image-dialog-heading">INSERT_IMAGE</h2>
-            <label>
-              <span>IMAGE URL</span>
-              <input name="url" type="url" required>
-            </label>
-            <label>
-              <span>ALT TEXT</span>
-              <input name="alt" maxlength="300" required>
-            </label>
-            <label>
-              <span>CAPTION (OPTIONAL)</span>
-              <input name="caption" maxlength="300">
-            </label>
-            <p class="blog-markdown-help">Describe the meaningful content of the image, not its filename.</p>
-            <div class="repeatable-entry-actions">
-              <button value="cancel" type="button" data-blog-image-cancel>CANCEL</button>
-              <button value="insert" type="submit">INSERT IMAGE</button>
-            </div>
-          </form>
-        </dialog>
 
         <section id="short-links-editor" class="profile-editor" aria-labelledby="short-links-editor-heading">
           <div class="section-label">

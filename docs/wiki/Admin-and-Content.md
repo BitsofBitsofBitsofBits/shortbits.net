@@ -16,31 +16,19 @@
   submit the complete form, and validation reveals hidden fields that need attention.
   Light, dark, or system appearance is saved per device
 
-- An accessible public `BLOG.LOG` with draft-aware Supabase publishing,
-  semantic article pages and safe Markdown rendering. The Admin blog editor
-  uses the full available width, with a vertically resizable text area and an
-  attached formatting toolbar that sticks below the suite bar while scrolling
-  the editor. **Show preview** opens a live, full-width preview below the editor;
-  **Hide preview** restores the writing-only view. Preview is hidden by default
-  and when starting or loading a post. Its **Theme**, **Variant**, and **Color
-  scheme** controls include all public themes, even out-of-season choices, and
-  honor light/dark-only themes. They do not change Admin appearance or saved
-  visitor preferences. Experimental desktop layouts show their article styling,
-  not their interactive desktop chrome. The preview includes unsaved title,
-  excerpt, and Markdown; opening it never saves or publishes a draft.
-  Rich-text paste converts supported formatting into Markdown rather than
-  discarding it. Use `<br>` for an explicit line break; other raw HTML stays
-  literal. Plain-text paste bypasses conversion.
-  Links flow inline with surrounding text and wrap across lines when needed.
-  The default public blog layout uses up to 1,280px of horizontal space, with
-  16px outer gutters on smaller screens; individual theme layouts retain their
-  own sizing.
-  Article body text fills the available panel width. Consecutive lines beginning
-  with `> ` keep their line breaks within one quote; use a bare `>` line for a
-  blank line inside the quote.
-  Post bodies support up to 200,000 characters, including Markdown formatting.
-  Apply `20261101120000_increase_blog_post_limit.sql` to raise the database limit
-  alongside the editor limit.
+- An accessible public `BLOG.LOG` with safe Markdown and rich-content readers.
+  Admin creates and edits posts through the themed visual writer, rather than a
+  separate Markdown form. It includes private autosave/history, tags, ordered
+  series, preview-only appearance controls and explicit publishing/scheduling.
+  Admin retains post listings, refresh, unpublish/delete and static publishing
+  status. Existing Markdown is protected; explicit visual import requires
+  equivalent supported rendering. Unsupported legacy sections retain their
+  source compatibility control inside the writer. No posts or backups are
+  automatically converted or deleted.
+  The public layout uses available width with compact responsive gutters and
+  preserves each theme's fonts, colors and reserved sidebars.
+  Markdown storage continues to support up to 200,000 characters, including
+  formatting. See [Publishing and recovery](Publishing-and-Recovery.md).
 
   Published article headers show live, anonymous **views**, on both generated
   article URLs and the live `post.html?slug=...` reader. No reader account is
