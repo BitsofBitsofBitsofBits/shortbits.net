@@ -11,6 +11,7 @@
     <script src="/admin/scripts/admin-appearance.js?v=admin-appearance-1"></script>
     <link rel="stylesheet" href="/shared/styles/styles.css?v=upgrade-134">
     <link rel="stylesheet" href="/admin/styles/admin.css?v=admin-ui-7">
+    <link rel="stylesheet" href="/admin/styles/blog-recycle-bin.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" defer></script>
     <script src="/shared/scripts/supabase-config.js" defer></script>
     <script src="/shared/scripts/markdown.js?v=markdown-2" defer></script>
@@ -27,6 +28,7 @@
     <script src="/shared/scripts/career-format.js?v=career-3" defer></script>
     <script src="/shared/scripts/social-links.js?v=social-1" defer></script>
     <script src="/shared/scripts/theme-picker.js?v=picker-1" defer></script>
+    <script src="/admin/scripts/blog-recycle-bin.js" defer></script>
     <script src="/admin/scripts/admin.js?v=admin-35" defer></script>
     <script src="/admin/scripts/admin-backup.js?v=backup-3" defer></script>
     <script src="/shared/scripts/boot-message-generator.js?v=boot-generator-1" defer></script>
@@ -100,12 +102,12 @@
           <h2 id="backup-editor-heading">Content backups</h2>
           <div data-admin-view="export" data-admin-view-label="Export backup">
             <p>Export résumé data, pronouns, blog posts (including drafts), now/changelog entries, the featured project, favorite games, creators, the message library, hardware specs/order, and featured music. Backups are private files, not encrypted. Export a new backup after schema updates; older schemas cannot be restored.</p>
-            <p>Messages, guestbook entries, scores, analytics, short links, agent credentials, live telemetry, and uploaded image files are excluded. Image URLs remain in posts; back up Supabase Storage separately. This is an editorial-content backup, not a full database backup.</p>
+            <p>Messages, guestbook entries, scores, analytics, short links, agent credentials, live telemetry, recycle-bin payloads and uploaded image files are excluded. Image URLs remain in posts; back up Supabase Storage separately. This is an editorial-content backup, not a full database backup.</p>
             <button id="backup-export" type="button">Download content backup</button>
           </div>
           <div data-admin-view="restore" data-admin-view-label="Restore backup">
           <h3>Restore content</h3>
-          <p>Restoring replaces all included editorial content in one database transaction. A safety backup is downloaded first. Keep other admin sessions and hardware agents idle during restoration. After restoring, reload this page and deploy to regenerate static blog pages and RSS.</p>
+          <p>Restoring replaces included editorial content in one database transaction. Previously deleted blog identities are protected: old backups cannot revive trashed or shredded posts, and cannot overwrite locally restored drafts. The recycle bin is unchanged. A safety backup is downloaded first. Keep other admin sessions and hardware agents idle during restoration. After restoring, reload this page and deploy to regenerate static blog pages and RSS.</p>
           <label for="backup-file">Backup JSON file</label>
           <input id="backup-file" type="file" accept=".json,application/json">
           <label for="backup-confirm">Type RESTORE to replace current content</label>
@@ -664,10 +666,11 @@
               <div class="repeatable-entry-actions">
                 <button id="blog-writer-open" type="button" disabled>OPEN VISUAL WRITER</button>
                 <button id="blog-post-unpublish" type="button" disabled>UNPUBLISH</button>
-                <button id="blog-post-delete" class="repeatable-entry-remove" type="button" disabled>DELETE</button>
+                <button id="blog-post-delete" class="repeatable-entry-remove" type="button" disabled>MOVE TO RECYCLE BIN</button>
               </div>
             </div>
           </div>
+          <section id="blog-recycle-bin" aria-label="Blog recycle bin" data-admin-view="posts" data-admin-view-label="Posts" hidden></section>
         </section>
 
         <section id="short-links-editor" class="profile-editor" aria-labelledby="short-links-editor-heading">

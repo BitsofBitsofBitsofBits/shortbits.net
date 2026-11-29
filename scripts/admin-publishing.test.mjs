@@ -18,6 +18,7 @@ function setup(pages, entries = []) {
     },
     document: { createElement: () => ({}) },
     blogAdminStatus: {},
+    blogRecycleBin: null,
     blogAdminList: { replaceChildren: () => {}, append: () => {} },
     createBlogPostButton: (post) => { listed.push(post); return post; },
     selectBlogPost: () => {},

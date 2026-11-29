@@ -2645,6 +2645,7 @@ function blogEditorPost(state) {
   return { ...state.snapshot, id: state.draft_id, published: Boolean(state.live?.published), editor_state: state };
 }
 async function loadBlogPosts(preferredId = "") {
+  if (blogRecycleBin) void blogRecycleBin.refresh();
   const request = ++blogPostsLoadSequence;
   setAdminStatus(blogAdminStatus, "Loading blog posts...");
   window.BITS_PUBLISHING_UI.clear("Loading saved posts before comparing deployment status...");
@@ -2768,6 +2769,7 @@ async function showInbox() {
 function showLogin() {
   blogAuthEpoch++;
   resetBlogEditor(); blogAdminList.replaceChildren();
+  blogRecycleBin?.clear();
   blogPostsLoadSequence += 1;
   window.BITS_PUBLISHING_UI.clear();
   inboxView.hidden = true;
@@ -2778,6 +2780,7 @@ function showLogin() {
 }
 
 let adminClient;
+let blogRecycleBin;
 
 try {
   adminClient = window.createSiteSupabaseClient();
@@ -2792,6 +2795,18 @@ try {
 }
 
 if (adminClient) {
+  blogRecycleBin = window.BITS_BLOG_RECYCLE_BIN.mount({
+    root: document.querySelector("#blog-recycle-bin"),
+    rpc: async (name, args) => {
+      const epoch = blogAuthEpoch;
+      return blogRpc(name, args, epoch);
+    },
+    onChange: async result => {
+      if (result.state === "restored") {
+        await loadBlogPosts(result.id);
+      } else await loadBlogPosts(currentBlogState?.draft_id || "");
+    },
+  });
   blogPostNew.addEventListener("click", () => {
     if (!blogOperationBusy && openBlogWriter()) resetBlogEditor();
   });
@@ -2894,21 +2909,20 @@ if (adminClient) {
     if (blogOperationBusy || !currentBlogState) return;
     const selected = currentBlogState;
     const epoch = blogAuthEpoch;
-    if (!window.confirm(`Delete "${selected.snapshot.title || "Untitled draft"}", its private draft, retained history and approved schedule permanently?`)) return;
+    if (!window.confirm(`Move "${selected.snapshot.title || "Untitled draft"}" to the recycle bin?\n\nIt will immediately leave live public listings and lose its active schedule. Content and private history are retained for 30 days. Restore returns a private draft; Shred removes application recovery immediately.`)) return;
     try {
       blogButtonsBusy(true);
-      setAdminStatus(blogAdminStatus, "Deleting blog post...");
-      if (selected.post_id) {
-        const { data, error } = await adminClient.from("site_blog_posts").delete().eq("id", selected.post_id).select("id");
-        if (error) throw new Error(error.message);
-        if (!Array.isArray(data) || data.length !== 1 || data[0].id !== selected.post_id) throw new Error("Deletion could not be confirmed. Refresh posts before retrying.");
-        if (epoch !== blogAuthEpoch) throw new Error("Your Admin session changed. Sign in and refresh posts.");
-      } else {
-        await blogRpc("delete_blog_draft", { p_id: selected.draft_id, p_expected_version: selected.version }, epoch);
+      setAdminStatus(blogAdminStatus, "Moving post to the recycle bin...");
+      const requestId = crypto.randomUUID();
+      const result = await blogRpc("trash_blog_post", { p_id: selected.draft_id,
+        p_expected_version: selected.version, p_expected_public_version: selected.live?.updated_at || null,
+        p_request_id: requestId }, epoch);
+      if (result?.id !== selected.draft_id || result.request_id !== requestId || result.state !== "trashed") {
+        throw new Error("Deletion could not be confirmed. Refresh posts and the recycle bin before retrying.");
       }
       resetBlogEditor();
       if (await loadBlogPosts()) {
-        setAdminStatus(blogAdminStatus, "Post deleted. Browser readers hide it after a successful live check; deploy to remove static copies and RSS entries.", "success");
+        setAdminStatus(blogAdminStatus, "Post moved to the recycle bin for 30 days. Live readers hide it after a successful backend check. Static/no-JavaScript copies and generated RSS require deployment.", "success");
       }
     } catch (error) {
       console.error("Unable to delete blog post:", error);

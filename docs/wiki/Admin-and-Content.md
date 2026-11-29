@@ -20,7 +20,7 @@
   Admin creates and edits posts through the themed visual writer, rather than a
   separate Markdown form. It includes private autosave/history, tags, ordered
   series, preview-only appearance controls and explicit publishing/scheduling.
-  Admin retains post listings, refresh, unpublish/delete and static publishing
+  Admin retains post listings, refresh, unpublish/recycle-bin actions and static publishing
   status. Existing Markdown is protected; explicit visual import requires
   equivalent supported rendering. Unsupported legacy sections retain their
   source compatibility control inside the writer. No posts or backups are
@@ -29,6 +29,15 @@
   preserves each theme's fonts, colors and reserved sidebars.
   Markdown storage continues to support up to 200,000 characters, including
   formatting. See [Publishing and recovery](Publishing-and-Recovery.md).
+  **Move to recycle bin** retains deleted article content, private history and
+  approved snapshots for 30 days from database-recorded deletion. The bin appears
+  in both Admin and the writer, with deletion/expiry dates, **Restore as draft**
+  (never automatic republishing or rescheduling) and confirmed irreversible
+  **Shred**. Expired/shredded identities cannot be revived by stale editor tabs
+  or portable content imports. Automatic expiry requires the separately approved
+  database pg_cron setup documented under Publishing and recovery.
+  Existing backups, static/cache/RSS-reader copies and uploaded images are outside
+  application shredding; shared image files are not deleted automatically.
 
   Published article headers show live, anonymous **views**, on both generated
   article URLs and the live `post.html?slug=...` reader. No reader account is

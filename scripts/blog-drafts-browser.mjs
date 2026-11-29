@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { database, save as saveDraft } from "./blog-drafts-db-helper.mjs";
 import { startSiteServer } from "./site-server.mjs";
 
-const db = await database({ taxonomy: true });
+const db = await database({ taxonomy: true, recycle: true });
 const postId = "00000000-0000-4000-8000-000000000011";
 await db.exec(`reset role; insert into public.site_blog_posts (id,slug,title,excerpt,body_markdown,published,published_at)
   values ('${postId}','still-live','Still live','Synthetic browser fixture','# Original\\n\\nPublished body.',true,'2026-11-01'); set role authenticated;`);
 const rootIndex = process.argv.indexOf("--root");
 const server = await startSiteServer(resolve(rootIndex < 0 ? "." : process.argv[rootIndex + 1]));
 const browser = await chromium.launch({ headless: true });
+const axe = await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const screenshotIndex = process.argv.indexOf("--screenshots");
 const screenshots = screenshotIndex < 0 ? null : resolve(process.argv[screenshotIndex + 1]);
 if (screenshots) await mkdir(screenshots, { recursive: true });
@@ -22,6 +24,10 @@ const signatures = {
   list_blog_editor_entries: [],
   list_blog_taxonomy: [],
   delete_blog_draft: [["p_id", "uuid"], ["p_expected_version", "uuid"]],
+  trash_blog_post: [["p_id", "uuid"], ["p_expected_version", "uuid"], ["p_expected_public_version", "timestamptz"], ["p_request_id", "uuid"]],
+  list_blog_recycle_bin: [],
+  restore_recycled_blog_post: [["p_id", "uuid"], ["p_deletion_version", "uuid"], ["p_request_id", "uuid"]],
+  shred_recycled_blog_post: [["p_id", "uuid"], ["p_deletion_version", "uuid"], ["p_confirm_deletion", "uuid"], ["p_request_id", "uuid"]],
   list_blog_draft_history: [["p_id", "uuid"]],
   get_blog_draft_revision: [["p_id", "uuid"], ["p_revision_id", "uuid"]],
   restore_blog_draft_revision: [["p_id", "uuid"], ["p_revision_id", "uuid"], ["p_expected_version", "uuid"], ["p_request_id", "uuid"]],
@@ -47,25 +53,21 @@ try {
     } catch (error) { return { error: { message: error.message, code: error.code } }; }
   });
   await context.exposeBinding("__publicRows", publicRows);
-  await context.exposeBinding("__deletePublicPost", (_source, identity) =>
-    operation("authenticated", async () => ({ data: (await db.query("delete from public.site_blog_posts where id=$1 returning id", [identity])).rows })));
   await context.addInitScript(() => {
     window.__writerClient = {
       auth: {
         getSession: async () => ({ data: { session: location.pathname === "/admin/" ? null : { user: { id: "synthetic-editor" } } } }),
         getUser: async () => ({ data: { user: { id: "synthetic-editor" } } }),
-        onAuthStateChange: () => {},
+        onAuthStateChange: callback => { window.__signOut = () => callback("SIGNED_OUT"); },
       },
-      rpc(name, args = {}) { const promise = window.__databaseRpc(name, args); promise.abortSignal = () => promise; return promise; },
+      rpc(name, args = {}) {
+        const promise = window.__emptyDeletion && name === "trash_blog_post" ? Promise.resolve({ data: {} })
+          : window.__binFailure && name === "list_blog_recycle_bin" ? Promise.resolve({ error: { message: "Synthetic offline bin", code: "503" } })
+          : window.__missingCheckpoint && name === "get_blog_draft_revision" ? Promise.resolve({ error: { message: "Draft checkpoint not found", code: "P0002" } })
+          : window.__databaseRpc(name, args);
+        promise.abortSignal = () => promise; return promise;
+      },
       from(table) {
-        if (table === "site_blog_posts") {
-          let identity;
-          return {
-            delete() { return this; },
-            eq(field, value) { if (field !== "id") throw new Error("Unexpected deletion field"); identity = value; return this; },
-            select() { return window.__emptyDeletion ? Promise.resolve({ data: [] }) : window.__deletePublicPost(identity); },
-          };
-        }
         if (table !== "site_blog_public_posts") throw new Error("Unexpected direct editorial table access");
         return { select() { return this; }, order() { return this; }, async range() { return { data: await window.__publicRows() }; } };
       },
@@ -200,7 +202,7 @@ try {
   assert.equal(await admin.locator("#blog-selected-title").textContent(), "Incomplete new draft");
   admin.once("dialog", dialog => dialog.accept());
   await admin.locator("#blog-post-delete").click();
-  await admin.getByText("Post deleted. Browser readers hide it", { exact: false }).waitFor();
+  await admin.getByText("Post moved to the recycle bin for 30 days.", { exact: false }).waitFor();
   assert.equal((await publicRows()).length, 1);
   await admin.evaluate(async identity => loadBlogPosts(identity), postId);
   await admin.evaluate(() => { window.__emptyDeletion = true; });
@@ -211,9 +213,105 @@ try {
   await admin.evaluate(() => { window.__emptyDeletion = false; });
   admin.once("dialog", dialog => dialog.accept());
   await admin.locator("#blog-post-delete").click();
-  await admin.getByText("Post deleted. Browser readers hide it", { exact: false }).waitFor();
+  await admin.getByText("Post moved to the recycle bin for 30 days.", { exact: false }).waitFor();
   assert.equal((await publicRows()).length, 0);
   assert.equal(await operation("authenticated", async () => (await db.query("select public.list_blog_editor_entries() as entries")).rows[0].entries.length), 0);
+  for (const tab of [first, second]) {
+    await tab.bringToFront();
+    await tab.waitForFunction(() => !document.hidden);
+    await tab.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await tab.getByText("This post was deleted or is no longer available.", { exact: false }).waitFor().catch(async error => {
+      console.error("Stale writer state:", await tab.evaluate(() => ({
+        hidden: document.hidden, status: document.querySelector("#writer-status").textContent,
+        disabled: document.querySelector("#writer-save").disabled,
+      })));
+      throw error;
+    });
+    assert.equal(await tab.locator("#writer-save").isDisabled(), true);
+    assert.equal(await tab.locator("#writer-publish").isDisabled(), true);
+    assert.equal(await tab.locator("#writer-history-open").isDisabled(), true);
+  }
+  assert.equal(await second.getByRole("textbox", { name: "Title", exact: true }).inputValue(), "Conflicting tab keeps this locally");
+  await reader.bringToFront();
+  await reader.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await reader.getByText("That post does not exist or is not published.", { exact: false }).waitFor();
+  await admin.locator("#blog-recycle-bin summary").click();
+  const bin = admin.locator("#blog-recycle-bin");
+  await bin.getByRole("button", { name: "Restore as draft: Later private changes", exact: true }).click();
+  await bin.getByText("Restored as a private draft.", { exact: false }).waitFor();
+  assert.equal((await publicRows()).length, 0);
+  const restoredState = await operation("authenticated", async () =>
+    (await db.query("select public.load_blog_draft($1::uuid) as state", [postId])).rows[0].state);
+  assert.equal(restoredState.live, null);
+  assert.equal(restoredState.scheduled_at, null);
+  assert.equal(restoredState.snapshot.published_at, null);
+  const restoredWriter = await context.newPage();
+  await restoredWriter.goto(`${server.origin}/admin/blog-writer/?draft=${postId}`);
+  await restoredWriter.getByText("Autosave ready.", { exact: false }).waitFor();
+  await restoredWriter.getByRole("button", { name: "History", exact: true }).click();
+  await restoredWriter.locator("#writer-history-list button").first().waitFor();
+  await restoredWriter.evaluate(() => { window.__missingCheckpoint = true; });
+  await restoredWriter.locator("#writer-history-list button").first().click();
+  await restoredWriter.getByText("Preview failed: Draft checkpoint not found", { exact: true }).waitFor();
+  assert.equal(await restoredWriter.locator("#writer-save").isDisabled(), false);
+  await restoredWriter.evaluate(() => { window.__missingCheckpoint = false; });
+  await restoredWriter.locator("#writer-history-close").click();
+  restoredWriter.once("dialog", dialog => dialog.accept());
+  await restoredWriter.getByRole("button", { name: "Move to recycle bin", exact: true }).click();
+  await restoredWriter.getByText("Post moved to the recycle bin for 30 days.", { exact: false }).waitFor();
+  await restoredWriter.locator("#writer-recycle-bin summary").click();
+  await restoredWriter.getByRole("button", { name: "Restore as draft: Later private changes", exact: true }).click();
+  await restoredWriter.getByText("Restored as a private draft.", { exact: false }).waitFor();
+  assert.equal(await restoredWriter.locator("#writer-save").isDisabled(), false,
+    await restoredWriter.evaluate(() => JSON.stringify({
+      writerStatus: document.querySelector("#writer-status").textContent,
+      binStatus: document.querySelector("#writer-recycle-bin").innerText,
+      title: document.querySelector("#writer-title").value,
+    })));
+  assert.equal(await restoredWriter.locator("#writer-history-open").isDisabled(), false);
+  assert.equal((await publicRows()).length, 0);
+  restoredWriter.once("dialog", dialog => dialog.accept());
+  await restoredWriter.getByRole("button", { name: "Move to recycle bin", exact: true }).click();
+  await restoredWriter.getByText("Post moved to the recycle bin for 30 days.", { exact: false }).waitFor();
+  await restoredWriter.getByRole("button", { name: "Shred: Later private changes", exact: true }).waitFor();
+  restoredWriter.once("dialog", async dialog => {
+    assert.match(dialog.message(), /Shred "Later private changes" permanently/);
+    assert.match(dialog.message(), /no undo or recovery/);
+    await dialog.dismiss();
+  });
+  await restoredWriter.getByRole("button", { name: "Shred: Later private changes", exact: true }).click();
+  assert.equal(await restoredWriter.getByRole("button", { name: "Shred: Later private changes", exact: true }).count(), 1);
+  for (const width of [1440, 390]) {
+    await restoredWriter.setViewportSize({ width, height: 1000 });
+    assert.ok(await restoredWriter.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await restoredWriter.addScriptTag({ content: axe });
+    assert.deepEqual(await restoredWriter.evaluate(async () => (await window.axe.run(document.querySelector("#writer-recycle-bin"),
+      { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map(item => ({ id: item.id, nodes: item.nodes.map(node => node.target) }))), []);
+    if (screenshots) await restoredWriter.locator("#writer-recycle-bin").screenshot({ path: resolve(screenshots, `recycle-bin-writer-${width}.png`) });
+    await admin.setViewportSize({ width, height: 1000 });
+    await bin.getByRole("button", { name: "Refresh recycle bin", exact: true }).click();
+    await bin.getByRole("button", { name: "Shred: Later private changes", exact: true }).waitFor();
+    await admin.addScriptTag({ content: axe });
+    assert.deepEqual(await admin.evaluate(async () => (await window.axe.run(document.querySelector("#blog-recycle-bin"),
+      { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map(item => ({ id: item.id, nodes: item.nodes.map(node => node.target) }))), []);
+    if (screenshots) await bin.screenshot({ path: resolve(screenshots, `recycle-bin-admin-${width}.png`) });
+  }
+  restoredWriter.once("dialog", dialog => dialog.accept());
+  await restoredWriter.getByRole("button", { name: "Shred: Later private changes", exact: true }).click();
+  await restoredWriter.getByText("Post shredded. Application recovery is no longer possible.", { exact: true }).waitFor();
+  assert.equal(await restoredWriter.getByRole("button", { name: "Restore as draft: Later private changes", exact: true }).count(), 0);
+  assert.equal((await publicRows()).length, 0);
+  await assert.rejects(operation("authenticated", () => db.query("select public.load_blog_draft($1::uuid)", [postId])), /not found/);
+  await restoredWriter.evaluate(() => { window.__binFailure = true; });
+  await restoredWriter.getByRole("button", { name: "Refresh recycle bin", exact: true }).click();
+  await restoredWriter.getByText("Recycle bin failed to load: Synthetic offline bin", { exact: false }).waitFor();
+  assert.equal(await restoredWriter.locator("#writer-recycle-bin li").count(), 0);
+  await restoredWriter.evaluate(() => { window.__binFailure = false; });
+  await restoredWriter.getByRole("button", { name: "Refresh recycle bin", exact: true }).click();
+  await restoredWriter.getByRole("button", { name: "Restore as draft: Incomplete new draft", exact: true }).waitFor();
+  await restoredWriter.evaluate(() => window.__signOut());
+  assert.equal(await restoredWriter.locator("#writer-recycle-bin").isVisible(), false);
+  assert.equal(await restoredWriter.locator("#writer-recycle-bin li").count(), 0);
   await context.close();
-  console.log("SQL-backed browser passed: private autosave/restore, cross-tab conflict, explicit publication, clock-skewed public reader, direct visual authoring, private metadata/opener refresh, no-save unpublish, blocked-popup preservation, scheduling/cancellation and incomplete new drafts.");
+  console.log("SQL-backed browser passed: private autosave/history, cross-tab conflict, explicit publication, live public removal, visual authoring, private metadata, no-save unpublish, scheduling, Admin/writer recycle deletion and private restore, stale-tab read-only text preservation, cancelled/confirmed identifying irreversible shred and desktop/mobile bin layout.");
 } finally { await browser.close(); await server.close(); await db.close(); }

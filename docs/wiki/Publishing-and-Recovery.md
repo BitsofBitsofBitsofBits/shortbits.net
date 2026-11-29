@@ -49,7 +49,7 @@
   successful. All textual draft/history access requires authenticated editorial
   permission. Uploaded images still use the existing public image bucket.
 - Admin keeps post listings, publishing-status checks, **Unpublish** and
-  **Delete**, but no separate Markdown authoring form. Creation, metadata,
+  **Move to recycle bin**, but no separate Markdown authoring form. Creation, metadata,
   autosave, history and **Publish revision** live in the visual writer.
   **Refresh posts** reloads saved entries; writer saves also refresh its opener
   without switching away from a different selected post. Unpublishing from
@@ -58,8 +58,69 @@
   revision: an already-live article stays visible until that revision becomes
   due, even if its working draft changes afterward. **History > Cancel scheduled
   revision** cancels approval without hiding the currently live article.
-  Deleting an article also permanently deletes its private draft, retained
-  history and approved schedule; unpublishing retains its draft/history.
+  Moving an article to the bin immediately removes its active publication and
+  approved schedule, while retaining recoverable content for 30 days.
+  Unpublishing retains its active draft/history without starting bin retention.
+- **Recycle bin:** available in Admin's **Blog > Posts** and in the visual writer.
+  Entries show server-recorded deletion and expiry timestamps in UTC.
+  **Restore as draft** preserves the latest private body, metadata and up to the
+  existing 100 history checkpoints, including private copies of the effective
+  publication and approved revision. It restores a detached **private draft**:
+  no public row, no active schedule, no publication date in its head/history.
+  Publishing or scheduling that restored revision requires a new explicit action.
+  **Shred** identifies the post in an irreversible confirmation and permanently
+  removes its retained body, metadata, private head, history, approved snapshot
+  and stored retry receipts from active application storage. There is no
+  application undo. Content-free UUID/deletion timestamps and operation receipts
+  remain to prevent stale tabs or imports from recreating the deleted identity.
+  A subsequent post using the same slug is a different identity.
+  Shredding does **not** erase existing database/content backups, deployed
+  no-JavaScript snapshots, caches, RSS-reader copies or public uploaded images.
+  Shared Storage assets are never automatically deleted. View counts/receipts
+  cascade on deletion and are not restored.
+  Backend operations are atomic, authenticated and version-checked; interrupted
+  operations must be checked by refreshing rather than presumed successful.
+  Old writer tabs become read-only on a definitive missing-post check (on focus,
+  visibility, or every 30 seconds while visible). Local unsaved text stays in
+  that tab for copying, but cannot overwrite or republish the removed identity.
+  Old direct-delete clients lose their DELETE permission and fail explicitly.
+- **Recycle-bin release and purge setup:** this change needs separate production
+  migration/deployment and purge activation approval. Keep other editorial tabs
+  idle and make a private full-database backup first, including any existing bin
+  tables. Apply `20261129010000_blog_recycle_bin.sql`; then enable Supabase's
+  supported **pg_cron** extension and, as `postgres`, run
+  `supabase/setup/blog-recycle-bin-purge.sql` after activation approval.
+  This durable database job runs every minute independently of Admin, the web
+  server and browser sessions. Owner-only `purge_blog_recycle_bin()` removes
+  expired payloads and leaves content-free tombstones; application users cannot
+  run it. Restoration closes exactly at **deleted_at + 720 hours** (30 elapsed
+  days), using database clock time, even across DST and even if a purge run is
+  delayed. Physical cleanup occurs on the first successful job after that deadline
+  (normally within one minute); expired content is never application-restorable.
+  Do not release the frontend without confirmed scheduler activation and recovery
+  readiness. After owner verification of the job and a successful run, set the
+  production environment variable `BLOG_RECYCLE_BIN_PURGE_CONFIRMED=true`;
+  the normal deployment workflow fails closed until that acknowledgment exists.
+  The additive migration itself installs no cron job and does not
+  delete any existing post or backfill editorial content.
+  Check `cron.job` for the active named job and `cron.job_run_details` for recent
+  successful runs; alert operationally if there is no success within three minutes.
+  Confirm that no expired payload remains after a successful run:
+
+  ```sql
+  select jobid, active, schedule, username from cron.job
+    where jobname = 'blog-recycle-bin-purge';
+  select status, start_time, end_time, return_message
+    from cron.job_run_details where jobid in (
+      select jobid from cron.job where jobname = 'blog-recycle-bin-purge')
+    order by start_time desc limit 5;
+  select count(*) as overdue_payloads from public.site_blog_recycle_bin b
+    join public.site_blog_deleted_identities t on t.id = b.id
+    where t.expires_at <= clock_timestamp();
+  ```
+
+  These owner checks reveal no post text. Validate lifecycle with synthetic
+  records in an isolated database, never by shredding real production posts.
 - **Tags and series:** the authenticated visual writer offers optional comma-separated
   tags (up to ten) and one series with a reading order from 1 to 100000.
   Choose an existing suggestion or enter a new name (up to 80 characters).
@@ -240,6 +301,17 @@
   under authenticated editorial permission, with fixed-table privileged writes.
   It restores dependencies in order and rotates draft concurrency tokens so
   older tabs cannot overwrite restored content. A safety backup downloads first.
+  Portable content exports intentionally exclude recycle-bin payloads and
+  deletion tombstones. Import leaves the live bin/tombstones unchanged,
+  excludes previously deleted identities from old files, and preserves active
+  locally restored drafts instead of replacing them with old public/scheduled
+  versions. Admin explicitly reports the number of protected backup blog rows.
+  Exported schema and the 23-table set remain unchanged. For bin recovery and
+  intentional disaster recovery, use private full-database backups containing
+  both bin payloads **and** identity tombstones; do not remove tombstones or use
+  ordinary content restore as a shred undo. A full database rollback can revive
+  pre-shred content and is an operator-authorized disaster-recovery operation,
+  not application recovery or a promise of backup erasure.
   The backup, creator, and message-catalog migrations must be deployed before these actions work.
   Export a new backup after schema updates; older backups do not
   match the current schema and are rejected rather than silently clearing new content.
@@ -249,7 +321,7 @@
   private full-database backup/recovery path for larger datasets, including the
   operational changelog ledger, and keep Storage backups separately.
 - Backups exclude private messages, guestbook entries, leaderboards, analytics,
-  short links, device credentials, live telemetry, and image binaries. Keep
+  short links, device credentials, live telemetry, recycle-bin payloads and image binaries. Keep
   backups private, retain separate Supabase database/Storage backups, and reload
   the editor after restoring. Regenerate static content with a new deploy.
 - Contact verification loads near the form or on focus, with an inline retry

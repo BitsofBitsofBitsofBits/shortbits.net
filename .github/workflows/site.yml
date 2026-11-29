@@ -70,6 +70,7 @@ jobs:
           node scripts/blog-live-browser.mjs --root .site-build
           node scripts/blog-themes-browser.mjs --root .site-build
           node scripts/blog-writer-browser.mjs --root .site-build
+          node scripts/blog-drafts-browser.mjs --root .site-build
           node scripts/resume-browser.mjs --root .site-build
           node scripts/career-dates-browser.mjs --root .site-build
           node scripts/social-links-browser.mjs --root .site-build
@@ -319,6 +320,15 @@ jobs:
         run: |
           if [ "$BLOG_PRIVATE_DRAFT_SCHEMA_BACKUP_CONFIRMED" != "true" ]; then
             echo "::error::Private draft migration requires a fresh private exact-schema backup before frontend deployment. Confirm recovery readiness, then set the production environment variable BLOG_PRIVATE_DRAFT_SCHEMA_BACKUP_CONFIRMED=true."
+            exit 1
+          fi
+
+      - name: Require recycle-bin expiry and recovery readiness
+        env:
+          BLOG_RECYCLE_BIN_PURGE_CONFIRMED: ${{ vars.BLOG_RECYCLE_BIN_PURGE_CONFIRMED }}
+        run: |
+          if [ "$BLOG_RECYCLE_BIN_PURGE_CONFIRMED" != "true" ]; then
+            echo "::error::Recycle-bin release requires the approved durable database purge job and private recovery readiness. Verify the named pg_cron job and a successful run, then set BLOG_RECYCLE_BIN_PURGE_CONFIRMED=true."
             exit 1
           fi
 

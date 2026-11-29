@@ -1,0 +1,12 @@
+.blog-recycle-bin { padding: 12px; color: var(--ink); background: var(--panel); border: 1px solid var(--border); margin-block: 20px; overflow-wrap: anywhere; }
+.blog-recycle-bin[hidden] { display: none; }
+.blog-recycle-bin summary { cursor: pointer; padding-block: 10px; font-weight: bold; min-height: 44px; box-sizing: border-box; }
+.blog-recycle-bin p { line-height: 1.6; }
+.blog-recycle-bin ul { padding: 0; list-style: none; }
+.blog-recycle-bin li { padding-block: 16px; border-top: 1px solid var(--border); }
+.blog-recycle-bin li strong { display: block; }
+.blog-recycle-bin button { min-height: 44px; padding: 8px 12px; margin: 4px 8px 4px 0; color: var(--ink); background: var(--panel-2); border: 1px solid var(--border-strong); font: inherit; cursor: pointer; }
+.blog-recycle-bin button:disabled { opacity: 0.65; cursor: default; }
+.blog-recycle-bin :is(button,summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.blog-recycle-bin [data-state="error"] { font-weight: bold; }
+@media print { .blog-recycle-bin { display: none; } }

@@ -27,6 +27,7 @@ customColorHex.addEventListener("input", () => { customColorError.textContent = 
 const headingSelect = document.querySelector("#writer-heading");
 let client, editor, authorized = false, busy = false, id = "", version = null, original = "", baseline = "", mode = "";
 let detailBusy = false;
+let recycleBin, invalidated = false, invalidatedUnsaved = false, identityCheckBusy = false, identityGeneration = 0;
 let autosave, draftState, loading = false, loadedTime = "", loadedTimeValue = "", historyRequest = 0, selectedRevision = null;
 const recovery = document.querySelector("#writer-recovery");
 const historyDialog = document.querySelector("#writer-history-dialog");
@@ -52,12 +53,18 @@ function draftSnapshot() {
     ...taxonomy.captureFields(form, draftState?.snapshot, taxonomyCatalog),
   };
 }
-const dirty = () => authorized && Boolean(autosave?.dirty);
+const dirty = () => authorized && Boolean(autosave?.dirty || (invalidated && invalidatedUnsaved));
 async function rpc(name, args, signal) {
+  const generation = identityGeneration;
   let query = client.rpc(name, args);
   if (signal) query = query.abortSignal(signal);
   const { data, error } = await query;
-  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  if (error) {
+    if (generation === identityGeneration && args.p_id === id && !name.includes("recycle") && name !== "list_blog_recycle_bin"
+      && ((name === "load_blog_draft" && error.code === "P0002")
+        || (error.code === "40001" && /deleted/i.test(error.message)))) invalidateWriter();
+    throw Object.assign(new Error(error.message), { code: error.code });
+  }
   if (!authorized) throw new Error("Your writer session is closed.");
   return data;
 }
@@ -91,7 +98,7 @@ function startAutosave() {
       else if (state === "dirty") report("Unsaved changes. Autosave pending.");
       else if (state === "saved") report("Private draft saved. The live article is unchanged.");
       else if (state === "idle") report("No private changes to save yet.");
-      else if (error) report(`${state === "conflict" ? "Autosave paused: another editor changed this draft." : `Draft save failed: ${error.message}`} Local changes remain in this tab.`, true);
+      else if (error) report(`${state === "conflict" ? `Autosave paused: another editor changed this draft. ${error.message}` : `Draft save failed: ${error.message}`} Local changes remain in this tab.`, true);
     },
     onSaved: state => {
       if (state.draft_id !== id) throw new Error("The response belongs to a different draft. Reload the latest draft before retrying.");
@@ -250,10 +257,14 @@ function load(post) {
   loading = false;
 }
 async function openDraft(identity) {
+  identityGeneration++;
+  if (identity) id = identity;
   const [state, catalog] = await Promise.all([
     rpc("load_blog_draft", { p_id: identity || null }), rpc("list_blog_taxonomy", {}),
   ]);
   taxonomy.suggestions(form, catalog); taxonomyCatalog = catalog;
+  invalidated = false;
+  invalidatedUnsaved = false;
   updateDraftState(state); load(state.snapshot); startAutosave();
   report(original && !state.snapshot.body_rich ? "Original Markdown preserved. Autosaves stay private; import explicitly or edit its protected source." : "Autosave ready. Only Publish revision changes the live article.");
 }
@@ -302,6 +313,17 @@ async function initialize() {
     const user = await client.auth.getUser();
     if (user.error || !user.data.user) throw new Error("Your session could not be verified. Sign in through Admin again.");
     authorized = true;
+    recycleBin = window.BITS_BLOG_RECYCLE_BIN.mount({
+      root: document.querySelector("#writer-recycle-bin"), rpc,
+      onChange: async result => {
+        opener?.postMessage({ type: "bits:writer-draft-saved", channel, id: result.id }, location.origin);
+        if (result.state === "restored" && result.id === id) {
+          if (dirty() && !window.confirm("The post was restored as a private draft. Discard local unsaved text and open that saved draft?")) return;
+          await openDraft(result.id); workspace.hidden = false; freeze(false);
+        }
+      },
+    });
+    void recycleBin.refresh();
     editor = new Editor({
       element: document.querySelector("#writer-body"),
       extensions: [StarterKit.configure({ link: { openOnClick: false }, trailingNode: false }), TableKit.configure({ table: { resizable: false } }), TaskList, TaskItem.configure({ nested: false, HTMLAttributes: { "data-type": "taskItem" } }), Style, Highlight, Image, Legacy],
@@ -338,6 +360,7 @@ async function initialize() {
       for (const popup of document.querySelectorAll(".writer-popup[open]")) popup.close();
       closeDropdowns();
       authorized = false; autosave?.stop(); historyRequest++; historyPreview.replaceChildren(); historyList.replaceChildren(); selectedRevision = null;
+      recycleBin.clear();
       workspace.hidden = true; editor.destroy(); editor = null; original = ""; baseline = ""; draftState = null;
       form.reset(); taxonomyCatalog = { tags: [], series: [] }; taxonomy.suggestions(form, taxonomyCatalog);
       report("Signed out. Sign in through Admin to continue.");
@@ -363,8 +386,53 @@ async function initialize() {
       const params = new URLSearchParams(location.search);
       await openDraft(params.get("draft") || params.get("post"));
     }
-  } catch (error) { autosave?.stop(); authorized = false; workspace.hidden = true; report(`Writer could not open: ${error.message}`, true); }
+  } catch (error) { autosave?.stop(); workspace.hidden = true; if (authorized) invalidateWriter(); report(`Writer could not open: ${error.message}. Deleted posts can only be reopened through an unexpired recycle-bin restore.`, true); }
 }
+function invalidateWriter() {
+  identityGeneration++;
+  invalidatedUnsaved ||= Boolean(autosave?.dirty);
+  invalidated = true;
+  autosave?.stop();
+  freeze(true);
+  document.querySelector("#writer-history-open").disabled = true;
+  for (const popup of document.querySelectorAll(".writer-popup[open]")) popup.close();
+  report("This post was deleted or is no longer available. This tab cannot save, publish or restore history. Local text remains here for copying; use the recycle bin to restore an unexpired private draft.", true);
+  if (authorized) void recycleBin?.refresh();
+}
+async function checkIdentity() {
+  if (!authorized || (!draftState?.version && !draftState?.post_id) || invalidated || busy || identityCheckBusy) return;
+  identityCheckBusy = true;
+  const generation = identityGeneration;
+  try { await rpc("load_blog_draft", { p_id: id }); }
+  catch (error) {
+    if (!invalidated && generation === identityGeneration) {
+      console.error("Writer availability check failed:", error);
+      report(`Cannot check whether this draft is still available: ${error.message}. Saves remain version-checked by the server.`, true);
+    }
+  } finally { identityCheckBusy = false; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void checkIdentity(); });
+window.addEventListener("focus", () => void checkIdentity());
+window.setInterval(() => { if (!document.hidden) void checkIdentity(); }, 30000);
+document.querySelector("#writer-delete").addEventListener("click", async () => {
+  if (!authorized || busy || invalidated || !autosave) return;
+  if (!window.confirm(`Move "${form.elements.title.value || "Untitled draft"}" to the recycle bin for 30 days?\n\nIt will leave live public listings and its active schedule will be cancelled. Restore returns a private draft. Shred removes application recovery immediately.`)) return;
+  try {
+    freeze(true);
+    await autosave.flush();
+    if (!draftState.version) throw new Error("Save this draft before moving it to the recycle bin.");
+    const requestId = crypto.randomUUID();
+    const result = await rpc("trash_blog_post", { p_id: id, p_expected_version: draftState.version,
+      p_expected_public_version: draftState.live?.updated_at || null, p_request_id: requestId });
+    if (result?.id !== id || result.request_id !== requestId || result.state !== "trashed") throw new Error("Deletion could not be confirmed. Refresh the recycle bin to check the actual result.");
+    invalidateWriter();
+    report("Post moved to the recycle bin for 30 days. This tab is read-only; restore a private draft from the bin to continue. Static/no-JavaScript copies and generated RSS require deployment.");
+    opener?.postMessage({ type: "bits:writer-draft-saved", channel, id }, location.origin);
+  } catch (error) {
+    console.error("Writer recycle-bin deletion failed:", error);
+    report(`Could not move this post to the recycle bin: ${error.message}. Local text remains here.`, true);
+  } finally { freeze(false); }
+});
 document.querySelector(".writer-header a").addEventListener("click", event => {
   if (dirty() && !window.confirm("Leave without saving your article changes?")) event.preventDefault();
 });
@@ -509,6 +577,9 @@ form.addEventListener("submit", async event => {
   finally { save.disabled = false; }
 });
 function freeze(frozen) {
+  frozen = frozen || invalidated;
+  document.querySelector("#writer-delete").disabled = frozen;
+  document.querySelector("#writer-history-open").disabled = frozen;
   busy = frozen; editor?.setEditable(!frozen, false);
   for (const control of form.querySelectorAll("input,textarea,button,select")) control.disabled = frozen;
   for (const control of historyDialog.querySelectorAll("button")) control.disabled = frozen;

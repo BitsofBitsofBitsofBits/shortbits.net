@@ -12,12 +12,14 @@
   <script src="/shared/scripts/theme-init.js"></script>
   <link rel="stylesheet" href="/shared/styles/accessibility.css">
   <link rel="stylesheet" href="/admin/styles/blog-writer.css">
+  <link rel="stylesheet" href="/admin/styles/blog-recycle-bin.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="/shared/scripts/supabase-config.js" defer></script>
   <script src="/shared/scripts/markdown.js" defer></script>
   <script src="/shared/scripts/blog-content.js" defer></script>
   <script src="/shared/scripts/blog-taxonomy.js" defer></script>
   <script src="/shared/scripts/theme-picker.js" defer></script>
+  <script src="/admin/scripts/blog-recycle-bin.js" defer></script>
   <script src="/admin/scripts/blog-writer.js" defer></script>
 </head>
 <body class="blog-page blog-post-page">
@@ -108,6 +110,9 @@
       </article>
     </form>
   </main>
+  <section id="writer-recycle-bin" aria-label="Blog recycle bin" hidden>
+    <button id="writer-delete" type="button">Move to recycle bin</button>
+  </section>
   <dialog id="writer-history-dialog" class="writer-popup writer-history" aria-labelledby="writer-history-title">
     <div class="writer-popup-heading"><h2 id="writer-history-title">Private version history</h2><button type="button" id="writer-history-close">Close</button></div>
     <p>Restoring creates a private draft revision, never a publication. The latest draft is saved continuously; history checkpoints are less frequent. Restoring does not cancel an approved scheduled revision.</p>

@@ -1,10 +1,14 @@
 {
-  "release_id": "blog-visual-only-writer-v1",
+  "release_id": "blog-visual-writer-recycle-bin-v1",
   "version": "2.0.7",
   "notes": [
     {
       "title": "One visual blog writer",
       "summary": "New posts and edits open directly in the visual writer, replacing the separate Admin Markdown form. Private autosave, history, tags, series and explicit publishing stay in the writer; Admin retains post management. Existing Markdown and backups remain intact, with protected legacy sections and explicit lossless import."
+    },
+    {
+      "title": "Private blog recycle bin",
+      "summary": "Deleted posts leave live public data immediately and can be restored as private drafts for 30 days. Admin and the visual writer show deletion/expiry dates and offer confirmed irreversible shredding. Server versions and content-free identity guards protect against stale edits and ordinary backup resurrection; approved schedules do not reactivate on restore. Database expiry cleanup requires the approved scheduler setup; existing backups, cached copies and uploaded images are not erased."
     }
   ]
 }

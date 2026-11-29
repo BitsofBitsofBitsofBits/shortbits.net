@@ -135,7 +135,8 @@
         console.warn("Content restored but the local public-content cache could not be cleared:", error);
         cacheWarning = " This browser's public content may stay cached for up to five minutes.";
       }
-      report(`Restored ${data.rows} records across ${data.tables} tables. Reload the admin center before editing. Deploy again to regenerate blog pages and RSS.${cacheWarning}`, "success");
+      const protectedBlog = data.protected_blog_rows ? ` ${data.protected_blog_rows} backup blog records were excluded to preserve deletion and local draft-only restores. Recycle-bin content was not changed.` : "";
+      report(`Restored ${data.rows} records across ${data.tables} tables.${protectedBlog} Reload the admin center before editing. Deploy again to regenerate blog pages and RSS.${cacheWarning}`, "success");
     } catch (error) {
       console.error("Content restore failed:", error);
       report(error.message, "error");
