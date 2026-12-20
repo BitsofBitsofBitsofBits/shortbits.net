@@ -1,0 +1,26 @@
+{
+  "release_id": "site-optimization-v1",
+  "status": "unpublished",
+  "notes": [
+    {
+      "title": "A lighter terminal, the same playground",
+      "summary": "Online paints with selected-theme first-screen styles, then loads optional windows and media features when needed. Shared visible-only clocks and paused background polling reduce unused work. Plain-language About, Projects, Blog and Contact links sit near the top; external profiles remain in an accessible secondary menu."
+    },
+    {
+      "title": "A clearer Professional profile",
+      "summary": "One Theme control retains the full appearance collection, a compact mobile menu keeps navigation reachable, and a factual selected-work preview appears before the full experience and education sections. Profile switching and printable resume access remain available."
+    },
+    {
+      "title": "Safer contact handling",
+      "summary": "Production contact verification fails closed when unavailable, binds verification to the approved site/action, and uses database-backed atomic visitor/global limits and duplicate-submission protection. Activation requires the reviewed migration and verified Turnstile configuration."
+    },
+    {
+      "title": "Persistent release and Admin safeguards",
+      "summary": "Admin and the visual writer use a pinned self-hosted Supabase client instead of a floating CDN dependency. Releases require an approved persistent Caddy installation path with saved-file verification and rollback; transient-only reloads no longer count as success. Prepared HSTS is host-scoped without subdomain or preload commitments."
+    },
+    {
+      "title": "Live RSS, when activated",
+      "summary": "The optional live endpoint preserves existing /blog/feed.xml subscribers and stable item identity while following eligible published revisions and due schedules. Private drafts, recycled/unpublished/deleted posts and future schedules stay out. Backend failures return explicit non-cacheable errors; static fallback and no-JavaScript/search snapshots still have separate deployment requirements. Production proxy and endpoint activation require separate approval."
+    }
+  ]
+}

@@ -102,9 +102,11 @@ try {
       await page.locator(".workspace-launcher > summary").click();
       await page.locator(".workspace-launch-panel input").fill("about");
       await page.locator('.workspace-launch-list [data-app="about"]').click();
+      await page.locator("#about-window").waitFor({ state: "visible" });
       assert.equal(await page.locator("#about-window").isVisible(), true, `${id} launches real About app`);
       await page.locator("#about-window").evaluate((element) => { element.dataset.workspaceTest = "preserved"; });
       await page.locator('.workspace-header [data-workspace-key="settings"]').click();
+      await page.locator("#settings-window").waitFor({ state: "visible" });
       assert.equal(await page.locator("#settings-window").isVisible(), true);
       assert.equal(await page.locator("#about-window").getAttribute("hidden"), null, "Switching does not close apps");
       await page.locator('[data-close-app="settings"]').click();
@@ -122,6 +124,7 @@ try {
         "Workspace command shortcut does not also open the global launcher");
       await search.fill(id === "termius" ? "open hardware" : "bits://hardware");
       await search.press("Enter");
+      await page.locator("#hardware-window").waitFor({ state: "visible" });
       assert.equal(await page.locator("#hardware-window").isVisible(), true, "Command/search opens real hardware");
       if (await page.locator("body").getAttribute("data-workspace-mode") === "tabbed") {
         assert.ok(await page.locator("#hardware-window").evaluate((element) => {
@@ -166,6 +169,7 @@ try {
         await page.waitForFunction(() => document.querySelector(".workspace-track").textContent.includes("Live test artist"));
         assert.match(await page.locator(".workspace-track").textContent(), /Live test track/);
         await page.locator(".workspace-player button").click();
+        await page.locator("#spotify-window").waitFor({ state: "visible" });
         assert.equal(await page.locator("#spotify-window").isVisible(), true);
         await page.locator(".workspace-home-button").click();
       }

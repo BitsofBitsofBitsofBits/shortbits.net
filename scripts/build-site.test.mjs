@@ -178,7 +178,11 @@ test("consolidates online styles in cascade order and inlines small résumé sty
     await writeFile(join(directory, "professional", "resume", "index.html"), '<link rel="stylesheet" href="/professional/resume/styles/resume.css?v=1"><h1>Résumé</h1>');
     await optimizeStyles(directory);
     const online = await readFile(join(directory, "online", "index.html"), "utf8");
-    assert.equal((online.match(/rel="stylesheet"/g) || []).length, 2);
+    assert.equal((online.match(/rel="stylesheet"/g) || []).length, 3);
+    assert.match(online, /href="\/online\/styles\/print.css" media="print"/);
+    const printCss = await readFile(join(directory, "online", "styles", "print.css"), "utf8");
+    assert.match(printCss, /@media print/);
+    assert.doesNotMatch(printCss, /deferred-panel|color:#00f|color:blue/);
     assert.match(online, /<style data-online-critical>/);
     assert.match(online, /media="print" data-online-styles disabled/);
     assert.match(online, /<noscript><link rel="stylesheet" href="\/online\/styles\/site.css"><\/noscript>/);

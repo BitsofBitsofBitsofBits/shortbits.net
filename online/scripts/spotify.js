@@ -595,7 +595,7 @@ function handleLanyardSpotify(event) {
 
 async function refreshSpotifyPlayback() {
   window.clearTimeout(spotifyRefreshTimer);
-  if (document.visibilityState !== "visible") return;
+  if (!window.BITS_UI_TICKER.isVisible(document.querySelector("#media-player")) && !window.BITS_UI_TICKER.isVisible(spotifyWindow)) return;
   const requestSequence = ++spotifyRequestSequence;
   let nextRefreshDelayMs = spotifyRefreshIntervalMs;
 
@@ -695,8 +695,9 @@ async function refreshSpotifyPlayback() {
   }
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") {
+const spotifyWindow = document.querySelector("#spotify-window");
+window.BITS_UI_TICKER.watch([document.querySelector("#media-player"), spotifyWindow], (visible) => {
+  if (visible) {
     updateSpotifyTimeline();
     refreshSpotifyPlayback();
   } else {
@@ -728,7 +729,6 @@ window.addEventListener("desktop-window:opened", (event) => {
     loadFeaturedTracks();
   }
 });
-const spotifyWindow = document.querySelector("#spotify-window");
 if (spotifyWindow && !spotifyWindow.hidden) {
   loadSpotifyHistory();
   loadFeaturedPlaylists();
@@ -738,5 +738,4 @@ if (window.LANYARD_SPOTIFY) {
   handleLanyardSpotify({ detail: window.LANYARD_SPOTIFY });
 }
 
-refreshSpotifyPlayback();
-window.setInterval(updateSpotifyTimeline, 1000);
+window.BITS_UI_TICKER.subscribe(updateSpotifyTimeline, [spotifyWidget, spotifyWindow]);

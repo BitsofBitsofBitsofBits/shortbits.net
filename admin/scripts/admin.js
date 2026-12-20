@@ -2922,7 +2922,7 @@ if (adminClient) {
       }
       resetBlogEditor();
       if (await loadBlogPosts()) {
-        setAdminStatus(blogAdminStatus, "Post moved to the recycle bin for 30 days. Live readers hide it after a successful backend check. Static/no-JavaScript copies and generated RSS require deployment.", "success");
+        setAdminStatus(blogAdminStatus, "Post moved to the recycle bin for 30 days. Live readers hide it after a successful backend check; enabled live RSS removes it on its next successful read. Static/no-JavaScript copies and the RSS fallback require deployment.", "success");
       }
     } catch (error) {
       console.error("Unable to delete blog post:", error);

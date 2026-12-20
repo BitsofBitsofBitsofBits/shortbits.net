@@ -378,7 +378,7 @@ for (const failure of ["fetch", "execution", "timeout"]) {
 }
 
 for (const outcome of ["load", "error", "timeout"]) {
-  test(`online runtime waits for nonblocking full CSS and handles ${outcome}`, () => {
+  test(`optional window CSS handles ${outcome} without blocking critical controls`, async () => {
     const frames = [], scripts = [], events = [];
     let timeout;
     const stylesheet = {
@@ -386,7 +386,7 @@ for (const outcome of ["load", "error", "timeout"]) {
       addEventListener(name, callback) { this.listeners[name] = callback; },
     };
     const root = { dataset: {} };
-    vm.runInNewContext(runtimeSource, {
+    const context = {
       document: {
         documentElement: root,
         querySelector: (selector) => selector === "[data-online-styles]" ? stylesheet : null,
@@ -404,25 +404,29 @@ for (const outcome of ["load", "error", "timeout"]) {
         dispatchEvent: (event) => events.push(event.type),
       },
       CustomEvent: class { constructor(type) { this.type = type; } },
-    });
+      setTimeout: (callback) => { timeout = callback; },
+      clearTimeout() {},
+    };
+    vm.runInNewContext(runtimeSource, context);
     frames.shift()();
     frames.shift()();
+    assert.equal(stylesheet.disabled, true);
+    assert.equal(scripts.length, 1);
+    scripts[0].listeners.load();
+    assert.equal(root.dataset.runtime, "ready");
+    const opening = context.window.BITS_RUNTIME.prepareWindow("source-window");
     assert.equal(stylesheet.media, "all");
     assert.equal(stylesheet.disabled, false);
-    assert.equal(scripts.length, 0);
     if (outcome === "load") {
       stylesheet.sheet = {};
       stylesheet.listeners.load();
-      assert.equal(scripts.length, 1);
-      scripts[0].listeners.load();
-      assert.equal(root.dataset.runtime, "ready");
+      await opening;
     } else {
       if (outcome === "error") stylesheet.listeners.error();
       else timeout();
-      assert.equal(root.dataset.runtime, "error");
-      assert.equal(scripts.length, 0);
-      stylesheet.listeners.load();
-      assert.equal(scripts.length, 0, "late stylesheet loads must not resume a failed runtime");
+      await assert.rejects(opening, /styles/i);
+      assert.equal(root.dataset.runtime, "ready");
+      assert.equal(scripts.length, 1);
     }
     assert.equal(events.length, 1);
   });
@@ -479,6 +483,7 @@ test("staged theme stylesheet and runtime URLs contain exactly one build version
     const staged = await readFile(new URL("shared/scripts/theme-init.js", directory), "utf8");
     const nodes = new Map();
     const context = {
+      window: {},
       layoutAssetVersion: "layouts-6",
       isThemePreview: false,
       document: {

@@ -7,7 +7,9 @@ import { join } from "node:path";
 test("Supabase deployment commands explicitly confirm unattended operations", async () => {
   const workflow = await readFile(new URL("../.github/workflows/site.yml", import.meta.url), "utf8");
   const commands = [...workflow.matchAll(/^\s+supabase (?:secrets set|functions deploy|link|db push)\b[^\n]*(?:\n\s+--[^\n]*)*/gm)];
-  assert.equal(commands.length, 15);
+  assert.equal(commands.length, 16);
+  assert.ok(commands.some(([command]) => /supabase functions deploy blog-feed\b/.test(command)),
+    "The optional RSS deployment must also confirm unattended operations");
   for (const [command] of commands) {
     assert.match(command, /--yes\b/, command);
   }
@@ -18,7 +20,7 @@ test("missing release credentials fail explicitly and frontend deployment requir
   const block = workflow.match(/- name: Check Supabase credentials[\s\S]*?run: \|\n([\s\S]*?)(?=\n      - name:)/);
   assert.ok(block, "Release credential check must exist");
   const script = block[1].replace(/^ {10}/gm, "");
-  const shell = process.platform === "win32" ? join(process.env.ProgramFiles, "Git", "bin", "bash.exe") : "sh";
+  const shell = process.platform === "win32" ? join(process.env.ProgramFiles, "Git", "bin", "bash.exe") : "bash";
   for (const [token, password] of [["", ""], ["fixture", ""], ["", "fixture"], ["fixture", "fixture"]]) {
     const result = spawnSync(shell, ["-c", script], {
       encoding: "utf8",
@@ -26,6 +28,9 @@ test("missing release credentials fail explicitly and frontend deployment requir
         ...process.env,
         SUPABASE_ACCESS_TOKEN: token,
         SUPABASE_DB_PASSWORD: password,
+        TURNSTILE_SECRET_KEY: "synthetic-non-test-secret",
+        TURNSTILE_EXPECTED_HOSTNAMES: "www.shortbits.net,shortbits.net",
+        TURNSTILE_EXPECTED_ACTION: "contact",
         GITHUB_OUTPUT: "/dev/null",
       },
     });

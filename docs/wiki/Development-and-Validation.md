@@ -42,6 +42,9 @@ node scripts/pride-themes-browser.mjs --root .site-build
 node scripts/desktop-workspaces-browser.mjs --root .site-build
 node scripts/messages-browser.mjs --root .site-build
 node scripts/critical-css-browser.mjs --root .site-build
+node scripts/online-demand-browser.mjs --root .site-build
+node scripts/professional-header-browser.mjs --root .site-build
+node scripts/admin-client-browser.mjs --root .site-build
 node scripts/page-startup-browser.mjs --root .site-build
 npm run audit
 ```
@@ -76,6 +79,30 @@ first-visit startup with a delayed script, no-click Ctrl/Cmd+K, skip links,
 accessible message snapshots, native keys, and window focus at desktop/mobile
 widths. Automated checks cover semantics and keyboard behavior, not actual
 speech output; manual NVDA/VoiceOver testing remains important.
+
+Online's core navigation/window shell and contact controls do not wait for
+optional feature scripts. Windows load their ordered shared dependencies before
+opening; optional network failures have scoped retry feedback, while partial
+execution/timeouts require a safe reload. Media and the featured-project
+enhancement load when visible; a hidden project snapshot still checks live data
+so publishing a project does not require rebuilding first.
+
+The build inlines default first-screen CSS and emits versioned first-screen
+styles for other themes. Theme startup selects the stored/seasonal theme before
+paint; feature controls load the complete cascade before their first action.
+No-JavaScript retains the complete stylesheet. The critical-CSS browser check
+compares computed first-paint styles against the full cascade across themes and
+mobile/desktop widths, rather than asserting only a byte-size target.
+`BITS_UI_TICKER` shares compatible one-second clocks and suspends subscriptions
+when their UI is hidden, minimized, offscreen, disconnected or in a hidden tab.
+Resume callbacks use actual elapsed time, not accumulated timer ticks.
+
+Admin's exact Supabase client dependency is pinned in the lockfile and bundled
+by `scripts/build-admin-client.mjs` into a same-origin browser asset during every
+site build. Source-only dependency updates must regenerate the bundle; no CDN
+fallback is used. Unpublished grouped notes live in
+`releases/unpublished-site-optimization.json`; they are not the publishing
+manifest and intentionally do not reserve the next release version.
 
 Run `node --test scripts/blog-views.test.mjs scripts/blog-client.test.mjs scripts/build-content.test.mjs`
 for anonymous blog views: database permissions/publication, daily receipt

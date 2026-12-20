@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { updateCaddyCsp, updateCaddyConfig } from "./update-caddy-csp.mjs";
+import { updateCaddyCsp, updateCaddyConfig, liveRssRules } from "./update-caddy-csp.mjs";
 
 test("adds only the Lanyard socket endpoint and preserves existing sources", () => {
   const input = `example.test {
@@ -110,4 +110,37 @@ test("fails explicitly for unknown or ambiguous deployment layouts", () => {
 test("ignores braces inside CSP hashes, quoted values, placeholders, and comments", () => {
   const input = site.replace("  encode gzip", '  # braces { } do not create blocks\n  log {\n    output file "/srv/log {site}.log"\n  }\n  encode gzip');
   assert.match(updateCaddyConfig(input), /precompressed br gzip/);
+});
+
+test("removes only the retired jsdelivr script origin while preserving other sources and directives", () => {
+  const input = `header Content-Security-Policy "script-src 'self' https://cdn.jsdelivr.net https://other.example 'sha256-existing'; connect-src https://cdn.jsdelivr.net;"`;
+  const output = updateCaddyCsp(input);
+  assert.match(output, /script-src 'self' https:\/\/other\.example 'sha256-existing'/);
+  assert.match(output, /connect-src https:\/\/cdn\.jsdelivr\.net/);
+  assert.doesNotMatch(output, /script-src [^;]*cdn\.jsdelivr/);
+});
+
+test("HSTS is restricted to the two production hosts without subdomain or preload commitments", () => {
+  const unrelated = `other.example {
+  header Strict-Transport-Security "max-age=123"
+}
+`;
+  const output = updateCaddyConfig(unrelated + site.replace("www.shortbits.net,", "other-alias.test, www.shortbits.net,"));
+  assert.ok(output.startsWith(unrelated));
+  assert.match(output, /@bits_hsts_hosts host www\.shortbits\.net shortbits\.net/);
+  assert.match(output, /header @bits_hsts_hosts Strict-Transport-Security "max-age=31536000"/);
+  assert.doesNotMatch(output, /includeSubDomains|preload/);
+  assert.equal(updateCaddyConfig(output), output);
+  assert.throws(() => updateCaddyConfig(site.replace("  encode gzip", '  header Strict-Transport-Security "max-age=123"')), /existing HSTS/);
+});
+
+test("live RSS is opt-in and the exact managed route survives ordinary updates", () => {
+  assert.ok(!updateCaddyConfig(site).includes(liveRssRules));
+  const output = updateCaddyConfig(site, { enableLiveRss: true });
+  assert.ok(output.includes(liveRssRules));
+  assert.match(output, /header_up -Authorization\n\s+header_up -Cookie\n\s+header_up -apikey/);
+  assert.equal(updateCaddyConfig(output), output);
+  assert.throws(() => updateCaddyConfig(output.replace("header_up -Cookie", "header_up Cookie secret")), /unsafe proxy/);
+  assert.throws(() => updateCaddyConfig(output.replace(liveRssRules, liveRssRules + "\n" + liveRssRules)), /unsafe proxy/);
+  assert.throws(() => updateCaddyConfig(site, { enableLiveRss: "true" }), /must be explicit/);
 });

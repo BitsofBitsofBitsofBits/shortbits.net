@@ -125,7 +125,7 @@ operatorQueryButton.addEventListener("click", () => {
 personalityChecksum.textContent = createPersonalityChecksum("BitsofBitsofBits");
 randomizeOperatorState();
 updateOperatorClock();
-window.setInterval(updateOperatorClock, 1_000);
+window.BITS_UI_TICKER.subscribe(updateOperatorClock, [operatorWindow]);
 
 window.addEventListener("desktop-window:opened", (event) => {
   if (event.detail?.windowId === "about-window") {

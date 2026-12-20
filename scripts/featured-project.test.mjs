@@ -24,6 +24,7 @@ async function render(rows, { offline = false, snapshot = false } = {}) {
   const context = vm.createContext({
     document, URL, ResizeObserver: class { observe() {} },
     window: {
+      BITS_UI_TICKER: { watch() {} },
       SUPABASE_CONFIG: { url: "https://example.supabase.co", anonKey: "public" },
       addEventListener() {},
     },

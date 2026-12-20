@@ -2368,7 +2368,7 @@ renderMessageAuthor();
 applyTextFormat(typedText, currentMessage.format);
 document.querySelector("#year").textContent = new Date().getFullYear();
 loadBuildMetadata();
-setInterval(updateUptime, 1000);
+window.BITS_UI_TICKER.subscribe(updateUptime, [interfaceShell]);
 syncChangingContent();
 applyTemporalEggs();
 setInterval(applyTemporalEggs, 60000);

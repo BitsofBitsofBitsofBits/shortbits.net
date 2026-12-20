@@ -37,7 +37,7 @@
         : "In sync: saved public posts match the deployed blog snapshot. Browser readers also check live saved posts.", pending ? "warning" : "success");
       const lines = [
         `Static snapshot generated ${new Date(deployed.generatedAt).toLocaleString()}. Compared saved data at ${now.toLocaleString()}. Unsaved edits are not included.`,
-        "Deployment refreshes initial HTML, no-JavaScript copies, RSS, sitemap, and social/search previews. It is not required for browser readers to load saved public edits. Existing static copies can still be read without JavaScript or during an outage until deployment removes them.",
+        "Deployment refreshes initial HTML, no-JavaScript copies, the static RSS fallback, sitemap, and social/search previews. When enabled on the server, live RSS follows public revisions on its next request. Deployment is not required for browser readers to load saved public edits. Existing static copies can still be read without JavaScript or during an outage until deployment removes them.",
       ];
       for (const [key, label] of [["added", "New"], ["changed", "Changed"], ["removed", "Static copies remain public until deployment removes them"]]) {
         if (result[key].length) lines.push(`${label}: ${result[key].slice(0, 20).join(", ")}${result[key].length > 20 ? " (and more)" : ""}.`);
@@ -45,7 +45,7 @@
       const scheduled = posts.filter((post) => post.published && Date.parse(post.published_at) > now.getTime())
         .sort((a, b) => Date.parse(a.published_at) - Date.parse(b.published_at));
       if (scheduled.length) {
-        lines.push(`${scheduled.length} scheduled post(s); next publication ${new Date(scheduled[0].published_at).toLocaleString()}. Browser readers include them on their next live check after that time. Deploy afterward to include them in static pages and RSS.`);
+        lines.push(`${scheduled.length} scheduled post(s); next publication ${new Date(scheduled[0].published_at).toLocaleString()}. Browser readers include them on their next live check after that time; enabled live RSS includes them on its next request. Deploy afterward to update static pages and the RSS fallback.`);
       }
       for (const line of lines) {
         const item = document.createElement("li");

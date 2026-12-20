@@ -50,7 +50,8 @@ export function updateCaddyCsp(caddyfile) {
     const directivePattern = new RegExp(`${directive}\\s+([^;"]*)`, "i");
     const existing = policy.match(directivePattern);
     if (existing) {
-      const current = existing[1].trim().split(/\s+/).filter((source) => source !== "'none'");
+      const current = existing[1].trim().split(/\s+/).filter((source) => source !== "'none'"
+        && !(directive === "script-src" && source === "https://cdn.jsdelivr.net"));
       const merged = [...current, ...sources.filter((source) => !current.includes(source))];
       policy = policy.replace(directivePattern, `${directive} ${merged.join(" ")}`);
     } else {
@@ -126,7 +127,27 @@ const canonicalHostRules = [
   "  redir @bits_noncanonical_host https://www.shortbits.net{uri} 308",
 ].join("\n");
 
-export function updateCaddyConfig(caddyfile) {
+const hstsRules = [
+  "  @bits_hsts_hosts host www.shortbits.net shortbits.net",
+  '  header @bits_hsts_hosts Strict-Transport-Security "max-age=31536000"',
+].join("\n");
+
+export const liveRssRules = [
+  "  # BEGIN managed live blog RSS",
+  "  handle /blog/feed.xml {",
+  "    rewrite * /functions/v1/blog-feed",
+  "    reverse_proxy https://arjwrycitgobvlodmkeo.supabase.co {",
+  "      header_up Host arjwrycitgobvlodmkeo.supabase.co",
+  "      header_up -Authorization",
+  "      header_up -Cookie",
+  "      header_up -apikey",
+  "    }",
+  "  }",
+  "  # END managed live blog RSS",
+].join("\n");
+
+export function updateCaddyConfig(caddyfile, { enableLiveRss = false } = {}) {
+  if (typeof enableLiveRss !== "boolean") throw new Error("Live RSS activation must be explicit.");
   const blocks = findBlocks(caddyfile);
   const sites = blocks.filter((block) => (
     block.depth === 0
@@ -142,6 +163,14 @@ export function updateCaddyConfig(caddyfile) {
     throw new Error("The site must declare www.shortbits.net before enabling the canonical-host redirect.");
   }
   let body = caddyfile.slice(site.open + 1, site.close);
+  const existingLiveRss = body.includes("# BEGIN managed live blog RSS");
+  if (existingLiveRss) {
+    const routes = findBlocks(body).filter(block => block.depth === 0 && block.header === "handle /blog/feed.xml");
+    if (routes.length !== 1 || !body.includes(liveRssRules) || body.split("# BEGIN managed live blog RSS").length !== 2) {
+      throw new Error("Existing managed live RSS rules differ; refusing an unsafe proxy rewrite.");
+    }
+    body = body.replace(liveRssRules, "");
+  }
   const nested = findBlocks(body);
   const rootLines = [...body.matchAll(/^[ \t]*root[ \t]+\*[ \t]+(?:"\/[^"\n]+"|\/[^\s{}]+)[ \t]*$/gm)]
     .filter((match) => !nested.some((block) => match.index > block.open && match.index < block.close));
@@ -214,15 +243,29 @@ export function updateCaddyConfig(caddyfile) {
   } else {
     body = `${body.trimEnd()}\n${canonicalHostRules}\n`;
   }
+  if (body.includes("@bits_hsts_hosts")) {
+    if (!body.includes(hstsRules) || (body.match(/Strict-Transport-Security/gi) || []).length !== 1) {
+      throw new Error("Existing scoped HSTS rules differ; refusing an unsafe header rewrite.");
+    }
+  } else {
+    // Unknown HSTS definitions may affect nested matchers or unrelated hosts.
+    if (/Strict-Transport-Security/i.test(body)) {
+      throw new Error("Review existing HSTS before installing host-scoped rules.");
+    }
+    body = `${body.trimEnd()}\n${hstsRules}\n`;
+  }
   body = updateCaddyCsp(body);
+  if (enableLiveRss || existingLiveRss) body = `${body.trimEnd()}\n${liveRssRules}\n`;
   return caddyfile.slice(0, site.open + 1) + body + caddyfile.slice(site.close);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const caddyfilePath = process.argv[2];
   if (!caddyfilePath) {
-    throw new Error("Usage: node scripts/update-caddy-csp.mjs <Caddyfile>");
+    throw new Error("Usage: node scripts/update-caddy-csp.mjs <Caddyfile> [--enable-live-rss]");
   }
   const caddyfile = await readFile(caddyfilePath, "utf8");
-  await writeFile(caddyfilePath, updateCaddyConfig(caddyfile), "utf8");
+  await writeFile(caddyfilePath, updateCaddyConfig(caddyfile, {
+    enableLiveRss: process.argv.includes("--enable-live-rss"),
+  }), "utf8");
 }

@@ -15,6 +15,8 @@
   Switching subsections preserves unsaved form values; shared Save buttons still
   submit the complete form, and validation reveals hidden fields that need attention.
   Light, dark, or system appearance is saved per device
+  The Supabase browser client is pinned and self-hosted with the site build;
+  neither Admin entry point depends on a floating third-party CDN script.
 
 - An accessible public `BLOG.LOG` with safe Markdown and rich-content readers.
   Admin creates and edits posts through the themed visual writer, rather than a

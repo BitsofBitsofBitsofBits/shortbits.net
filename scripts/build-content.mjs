@@ -6,6 +6,8 @@ import publishing from "../shared/scripts/publishing-status.js";
 import blogData from "../shared/scripts/blog-data.js";
 import blogToc from "../shared/scripts/blog-toc.js";
 import taxonomy from "../shared/scripts/blog-taxonomy.js";
+export { renderFeed } from "../supabase/functions/_shared/blog-feed.mjs";
+import { renderFeed } from "../supabase/functions/_shared/blog-feed.mjs";
 
 export const normalizePosts = publishing.normalizePosts;
 
@@ -247,28 +249,6 @@ export function renderArticle(post, renderer, posts = [post]) {
     </main>
   </body>
 </html>
-`;
-}
-
-export function renderFeed(posts) {
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-  <channel>
-    <title>BitsofBitsofBits // BLOG.LOG</title>
-    <link>${siteUrl}/blog/</link>
-    <description>Personal thoughts, project ideas, and whatever else is on my mind. A blog by Caleb K Masters (BitsofBitsofBits).</description>
-    <language>en</language>
-    <atom:link href="${siteUrl}/blog/feed.xml" rel="self" type="application/rss+xml"/>
-${posts.map((post) => `    <item>
-      <title>${escapeHtml(post.title)}</title>
-      <link>${siteUrl}${articlePath(post.slug)}</link>
-      <guid isPermaLink="true">${siteUrl}${articlePath(post.slug)}</guid>
-      <description>${escapeHtml(post.excerpt)}</description>
-${taxonomy.read(post).tags.map(tag => `      <category>${escapeHtml(tag.name)}</category>`).join("\n")}
-      <pubDate>${new Date(post.published_at).toUTCString()}</pubDate>
-    </item>`).join("\n")}
-  </channel>
-</rss>
 `;
 }
 

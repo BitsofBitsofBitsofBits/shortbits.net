@@ -182,6 +182,143 @@ range covers several years and is its closest available equivalent to all-time
 history. The response is cached in the browser, Edge Function, and CDN for five
 minutes, so it does not change the now-playing poll rate.
 
+## Prepared owner/editor database authorization (separate rollout)
+
+Closing public signup and restricting existing authenticated sessions are
+**separate changes**. The prepared migrations below have only been tested
+locally; this section is not deployment approval or evidence that any real
+account is an owner. Closing signup does not revoke existing sessions or repair
+the previous authenticated-wide database policies.
+
+### Staging and identity prerequisites
+
+Both SQL files live in `supabase\prepared-migrations\`, **outside**
+`supabase\migrations\`. Normal `supabase db push` does not discover or apply
+them, and normal releases do not depend on activating editor enforcement.
+Leave both there until their individual rollout approvals; never promote both
+into the automatic migration directory together. Owner sign-in is currently
+unverified/unavailable: recover and verify it before enforcement. No signup
+closure or production authorization change is implied by this preparation.
+
+1. Obtain approval for the preparation migration
+   `supabase\prepared-migrations\20261211020000_stage_site_editor_allowlist.sql`.
+   An approved operator may copy **only that file** into the migration runner's
+   `supabase\migrations\` directory or apply only its SQL through the approved
+   dashboard, maintaining the
+   migration history. All earlier reviewed migrations (including private blog
+   drafts/taxonomy/recycle and atomic contact submission) must already be
+   present. It creates an empty, non-API `site_editor_private.editors`
+   table and `public.is_site_editor()`; it does not change existing access.
+2. Independently confirm the known owner's exact **Supabase Auth user UUID**
+   through a private, trusted administrative channel and a successful owner
+   sign-in. Privately verify every identity to be authorized; never infer an
+   owner from account age, signup order, existing authenticated status, email,
+   or the first account. Do not copy account records, UUIDs, credentials or
+   tokens into source control, release notes, logs or chat.
+3. In the trusted SQL dashboard, privately insert the verified UUID with
+   `access_level = 'owner'` and `enabled = true` into
+   `site_editor_private.editors(user_id, access_level, enabled)`. There is no
+   default identity, automatic bootstrap, client-side enrollment or service-role
+   allowlist-management endpoint. Initially authorize only confirmed owners.
+   An optional `'editor'` entry requires its own explicit identity approval;
+   it has the same editorial permissions but cannot satisfy the last-owner
+   safeguard. Neither level can manage this allowlist through the application.
+4. Confirm the seeded users exist in `auth.users`, are not soft-deleted or
+   currently banned, and include at least one enabled owner. Confirm a tested,
+   independent SQL/dashboard recovery path and retain a protected database
+   backup. Use a disposable/local environment to rehearse owner sign-in and
+   editing, a noneditor's denial, public reads and backend ingestion.
+5. Obtain **separate enforcement approval** before applying
+   `supabase\prepared-migrations\20261211021000_enforce_site_editor_allowlist.sql`.
+   Only after seed verification, successful owner sign-in and recovery checks,
+   an approved operator may copy that file into the migration runner's directory
+   or apply its SQL through the approved dashboard, maintaining migration history.
+   It locks the allowlist,
+   rejects an empty/no-active-owner seed or any invalid enabled seed, and
+   performs all enforcement changes in one transaction. Failure must roll back
+   the whole transaction; it must not be bypassed by removing the preflight.
+   Keep enforcement outside the automatic directory during staging: the required
+   private seed/verification/approval checkpoint is between the two operations.
+
+No sign-in, recovery, OAuth/provider, password, session-lifetime or MFA
+configuration is changed. No MFA enrollment or actual ownership has been
+verified by these files. If MFA enforcement is desired, first verify enrollment
+and recovery separately; these migrations deliberately do not require an
+unconfirmed factor.
+
+### Authorization boundary and compatibility
+
+After enforcement, authentication alone is not editorial authorization.
+`public.is_site_editor()` checks the trusted gateway's actual database role
+(`authenticated`), `auth.uid()`, an enabled explicit allowlist entry and a live,
+non-banned Auth user. It does **not** trust a JSON `role`, `is_owner`, `is_editor`
+or user/app-metadata flag. Inside a security-definer function `current_user` is
+the function owner, not the signed-in user; it is deliberately not used to
+authorize an editor. The helper has a fixed search path and the allowlist is
+RLS-protected with no client/service grants. Superuser/table-owner SQL and
+`BYPASSRLS` service credentials remain trusted infrastructure, not public
+application identities. Arbitrary SQL execution or compromised gateway/service
+credentials is outside this boundary; clients must never receive those powers.
+
+The enforcement migration adds the helper to existing authenticated-only
+policies in `public` and to the three blog-image write policies, retaining their
+original predicates. Existing anon-only public SELECT policies also become
+available to authenticated noneditors **with exactly the same publication,
+enabled, date and visibility checks**. Guestbook/arcade public permissions,
+public presence, exact ShortBit resolution, eligible blog views and approved
+public snapshots remain public; draft/future content does not become public.
+The inbox also gets a restrictive guard, including against legacy `PUBLIC`
+policies. Its authorized read/delete path is explicit; existing update
+permissions are retained. The contact migration's service-only insertion and
+quota permissions are unchanged.
+
+The existing shared `blog_editor_authorize()` now checks the allowlist, covering
+security-definer draft, history, taxonomy, publish/schedule, recycle and full
+restore RPCs and their existing guarded delegates. Export remains
+security-invoker, uses RLS, and now explicitly rejects noneditors rather than
+returning a partial backup. Backup formats, tombstone protections, restore
+validation and concurrency/version checks are unchanged. Service ingestion,
+changelog publishing, rate limits and system/service purge retain their
+existing ACLs and contracts; service-only access is not newly granted to owners.
+
+### Revocation, recovery and local verification
+
+Disable or remove an entry only in trusted SQL. A stale authenticated JWT does
+not retain editorial access: checks use the current database allowlist on
+subsequent requests, without waiting for token expiry. Already-running statements
+retain normal PostgreSQL snapshot semantics. Allowlist changes are serialized;
+deleting, disabling, demoting or truncating the last active owner is rejected.
+Add and privately verify a replacement owner **before** removing the previous
+one. Foreign keys reject hard deletion of referenced Auth users.
+
+These are safeguards, not proof that someone can still log in. An Auth ban,
+soft deletion, lost provider/recovery access, or privileged trigger/schema
+changes can still remove usable access. Trusted SQL/dashboard recovery must
+remain available to repair the verified identity/entry or add an independently
+verified replacement; do not restore authenticated-wide policies as an
+application recovery shortcut. Content exports deliberately exclude the
+allowlist, inbox, Auth records and service secrets; they are not database
+disaster recovery.
+
+Run the synthetic authorization regression suite with:
+
+```powershell
+node --test scripts\site-editor-authorization.test.mjs
+```
+
+It checks that both prepared files are absent from the automatic migration
+inventory, then explicitly loads them from `supabase\prepared-migrations\`.
+It replays the migration history in local PGlite with synthetic Auth identities
+and gateway/storage stubs, testing owner/editor workflows, nonowner and stale
+sessions, anon/service separation, lockout/preflight rollback, private helpers,
+public eligibility, inbox and quota protections. It cannot certify hosted
+PostgREST/Storage gateway behavior, provider sign-in/recovery, actual identity
+verification, concurrent hosted requests, or the absence of production schema
+drift. Before approval, compare the deployed policy/function inventory privately
+against the reviewed migrations and verify local/staging behavior through the
+real API. Future administrative policies/RPCs must use the shared helper; this
+one-time catalog rewrite does not automatically secure future migrations.
+
 Five manually curated playlist slots are stored in
 `spotify_featured_playlists` and edited through the authenticated Admin Portal.
 They load with the popup from Supabase's public read-only API and do not create

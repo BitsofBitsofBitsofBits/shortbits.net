@@ -99,7 +99,9 @@ try {
     assert.equal(await page.evaluate(() => commandInput), "");
     assert.equal(await page.locator("#terminal-output").getAttribute("aria-live"), "polite");
 
-    await page.evaluate(() => { window.BITS_DESKTOP_WINDOWS.open("settings"); window.BITS_DESKTOP_WINDOWS.open("about"); });
+    await page.evaluate(() => Promise.all([
+      window.BITS_DESKTOP_WINDOWS.open("settings"), window.BITS_DESKTOP_WINDOWS.open("about"),
+    ]));
     await page.locator("#settings-text-size").focus();
     assert.equal(await page.evaluate(() => window.BITS_DESKTOP_WINDOWS.state().find(app => app.active)?.slug), "settings");
     await page.keyboard.press("ArrowDown");

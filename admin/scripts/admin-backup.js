@@ -136,7 +136,7 @@
         cacheWarning = " This browser's public content may stay cached for up to five minutes.";
       }
       const protectedBlog = data.protected_blog_rows ? ` ${data.protected_blog_rows} backup blog records were excluded to preserve deletion and local draft-only restores. Recycle-bin content was not changed.` : "";
-      report(`Restored ${data.rows} records across ${data.tables} tables.${protectedBlog} Reload the admin center before editing. Deploy again to regenerate blog pages and RSS.${cacheWarning}`, "success");
+      report(`Restored ${data.rows} records across ${data.tables} tables.${protectedBlog} Reload the admin center before editing. Enabled live RSS follows current public revisions on its next request; deploy again to regenerate static blog pages and the RSS fallback.${cacheWarning}`, "success");
     } catch (error) {
       console.error("Content restore failed:", error);
       report(error.message, "error");

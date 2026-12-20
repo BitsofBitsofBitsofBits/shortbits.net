@@ -182,7 +182,7 @@
 
   async function refreshYoutubePresence() {
     window.clearTimeout(refreshTimer);
-    if (document.visibilityState !== "visible") return;
+    if (!window.BITS_UI_TICKER.isVisible(document.querySelector("#media-player"))) return;
     const config = window.SUPABASE_CONFIG;
     if (!config?.url || !config?.anonKey) {
       youtubeError = "YouTube presence is not configured.";
@@ -217,8 +217,8 @@
       }
     }
   }
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
+  window.BITS_UI_TICKER.watch([document.querySelector("#media-player")], (visible) => {
+    if (visible) {
       renderYoutubeTimeline();
       refreshYoutubePresence();
     } else {
@@ -230,7 +230,6 @@
   window.addEventListener("pageshow", event => {
     if (event.persisted) refreshYoutubePresence();
   });
-  window.setInterval(renderYoutubeTimeline, 1000);
+  window.BITS_UI_TICKER.subscribe(renderYoutubeTimeline, [document.querySelector("#media-player")]);
   renderSelection();
-  refreshYoutubePresence();
 })();

@@ -12,6 +12,7 @@ import { parseHTML } from "linkedom";
 import { filterCssForMarkup } from "./build-theme-css.mjs";
 import { buildFeaturedProject } from "./build-featured-project.mjs";
 import { buildBlogWriter } from "./build-blog-writer.mjs";
+import { buildAdminClient } from "./build-admin-client.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export async function filesUnder(directory) {
@@ -96,19 +97,59 @@ export async function optimizeStyles(directory) {
   if (bundled.outputFiles.length !== 1) throw new Error("Online CSS optimization produced unexpected assets.");
   await mkdir(join(directory, "online", "styles"), { recursive: true });
   await writeFile(join(directory, "online", "styles", "site.css"), bundled.outputFiles[0].contents);
+  const printRules = [];
+  const fullCss = bundled.outputFiles[0].text;
+  for (const match of fullCss.matchAll(/@media\s+print\s*\{/g)) {
+    let depth = 1, index = match.index + match[0].length, quote = "";
+    for (; index < fullCss.length && depth; index++) {
+      const character = fullCss[index];
+      if (character === "\\") { index++; continue; }
+      if (quote) { if (character === quote) quote = ""; continue; }
+      if (character === '"' || character === "'") quote = character;
+      else if (character === "{") depth++;
+      else if (character === "}") depth--;
+    }
+    if (depth) throw new Error("Unbalanced Online print styles.");
+    printRules.push(fullCss.slice(match.index, index));
+  }
+  await writeFile(join(directory, "online", "styles", "print.css"), printRules.join("\n"));
   const { document } = parseHTML(onlineHtml);
   document.querySelectorAll("[hidden]").forEach((element) => {
     if (element.id !== "boot-screen") element.remove();
   });
-  const critical = await transform(filterCssForMarkup(bundled.outputFiles[0].text, document.toString()), {
-    loader: "css", minify: true, target: ["chrome105", "firefox102", "safari15.6"],
-  });
+  async function criticalFor(theme) {
+    document.documentElement.setAttribute("data-interface-theme", theme);
+    document.querySelector(".theme-atmosphere")?.setAttribute("data-theme", theme);
+    return transform(filterCssForMarkup(bundled.outputFiles[0].text, document.toString(), {
+    matchesSelector(selector) {
+      if (/theme-picker|theme-particle/.test(selector)) return true;
+      const initialSelector = selector
+        .replace(/\.(?:is-rgb-mode|is-performance-lite|is-page-hidden)\b/g, "")
+        .replace(/\[data-(?:color-scheme|theme-variant|seasonal-theme|motion|effects|performance-profile|contrast|textsize)[^\]]*\]/g, "")
+        .replace(/::[\w-]+(?:\([^)]*\))?/g, "")
+        .replace(/:(?:hover|focus-visible|focus-within|focus|active|visited|checked|disabled|enabled)\b/g, "");
+      try { return Boolean(document.querySelector(initialSelector)); } catch {
+        // Unsupported selectors stay conservative; full styles retain every rule.
+        return true;
+      }
+    },
+    }), {
+      loader: "css", minify: true, target: ["chrome105", "firefox102", "safari15.6"],
+    });
+  }
+  const themes = new Set([...bundled.outputFiles[0].text.matchAll(/\[data-interface-theme=["']?([\w-]+)["']?\]/g)].map((match) => match[1]));
+  await mkdir(join(directory, "online", "styles", "critical"), { recursive: true });
+  for (const theme of themes) {
+    await writeFile(join(directory, "online", "styles", "critical", `${theme}.css`), (await criticalFor(theme)).code);
+  }
+  const critical = await criticalFor("default");
   let first = true;
   await writeFile(onlinePath, onlineHtml.replace(stylesheetPattern, () => {
     if (!first) return "";
     first = false;
     return `<style data-online-critical>${critical.code.replace(/<\/style/gi, "<\\/style")}</style>`
       + '<link rel="stylesheet" href="/online/styles/site.css" media="print" data-online-styles disabled>'
+      + '<link rel="stylesheet" href="/online/styles/print.css" media="print">'
       + '<noscript><link rel="stylesheet" href="/online/styles/site.css"></noscript>';
   }));
 
@@ -139,7 +180,15 @@ export async function optimizeStartup(directory) {
     "shared/scripts/seasonal-calendar.js", "shared/scripts/theme-init.js", "online/scripts/boot.js"]
     .map((name) => readFile(join(directory, name), "utf8")));
   // Keep classic-script globals visible to the deferred runtime; do not bundle into a module or IIFE.
-  const result = await transform(sources.join("\n;\n"), {
+  let themeAssets = {};
+  const criticalDirectory = join(directory, "online", "styles", "critical");
+  try {
+    themeAssets = Object.fromEntries((await readdir(criticalDirectory)).filter((name) => name.endsWith(".css"))
+      .map((name) => [name.slice(0, -4), `/online/styles/critical/${name}`]));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const result = await transform(`window.BITS_ONLINE_THEME_STYLES=${JSON.stringify(themeAssets)};\n${sources.join("\n;\n")}`, {
     loader: "js", minify: true, treeShaking: false,
     target: ["chrome105", "firefox102", "safari15.6"],
   });
@@ -226,6 +275,7 @@ export async function buildSite(output, contentInput, resumeInput) {
   await mkdir(destination, { recursive: true });
   if ((await readdir(destination)).length) throw new Error("Build output must be an empty directory.");
   await buildBlogWriter();
+  await buildAdminClient();
   const themeBuild = spawnSync(process.execPath, [join(root, "scripts", "build-theme-css.mjs")], { stdio: "inherit" });
   if (themeBuild.error) throw themeBuild.error;
   if (themeBuild.status !== 0) throw new Error(`Shared theme CSS generation failed (exit ${themeBuild.status}).`);

@@ -289,12 +289,24 @@
   and public publishing eligibility do not change with width. No-JavaScript
   readers use Comfortable; printing ignores the screen width choice.
 - Deployment still generates initial article HTML, article-specific metadata,
-  `/blog/feed.xml`, archive cards, and sitemap entries. Static HTML is retained
-  for SEO and no-JavaScript readers; search/social crawlers, RSS, and sitemap do
-  not become live. Deploy to refresh these artifacts or remove previously
+  a static `/blog/feed.xml` snapshot, archive cards, and sitemap entries. Static
+  HTML is retained for SEO and no-JavaScript readers; search/social metadata and
+  sitemap entries do not become live. Deploy to refresh these artifacts or remove previously
   deployed content from them. Static copies may remain accessible without
   JavaScript or during an outage; unpublishing alone is not immediate removal
   of previously public content. Client reconciliation does not change HTTP status.
+- Optional **live RSS** requires the separately approved function and persistent
+  proxy rollout in [Deployment](Deployment.md#optional-live-blog-rss). Before
+  activation the feed remains static. After activation the same `/blog/feed.xml`
+  URL reads only eligible anonymous public revisions on each GET/HEAD, including
+  approved schedules due by database time. Private working edits/history,
+  future revisions and recycle-bin entries never enter the feed; unpublishing
+  or deletion removes an item on the next successful read.
+  Titles, excerpts, public tag categories, dates and canonical URL GUIDs share
+  the static serializer. Edits do not change item identity. RSS is excerpt-based
+  and reader-polled, not push delivery. ETag 304 requires a fresh successful
+  query; failures are 503/no-store, never a stale or empty success-shaped feed.
+  Static snapshot fallback is a deliberate reviewed rollback, not automatic.
 - The Admin center's **Content backups** page exports 23 editorial tables,
   including private draft heads, retained revision history and approved future
   publications. Restore validates the complete schema and runs atomically

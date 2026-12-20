@@ -83,13 +83,13 @@
     <script src="/shared/scripts/theme-init.js?v=theme-27"></script>
     <link rel="preconnect" href="https://arjwrycitgobvlodmkeo.supabase.co" crossorigin>
     <link rel="stylesheet" href="/shared/styles/theme-base.css?v=theme-base-1">
-    <link rel="stylesheet" href="/professional/styles/profile.css?v=profile-6">
+    <link rel="stylesheet" href="/professional/styles/profile.css?v=profile-10">
     <link rel="stylesheet" href="/shared/styles/contact-reliability.css?v=contact-1">
     <script src="/shared/scripts/supabase-config.js" defer></script>
     <script src="/shared/scripts/career-format.js?v=career-3" defer></script>
     <script src="/shared/scripts/career-data.js?v=career-data-2" defer></script>
     <script src="/shared/scripts/theme-picker.js?v=picker-1" defer></script>
-    <script src="/professional/scripts/profile.js?v=profile-11" defer></script>
+    <script src="/professional/scripts/profile.js?v=profile-14" defer></script>
     <script src="/shared/scripts/contact.js?v=contact-8" defer></script>
     <script src="/shared/scripts/site-config.js?v=site-config-3" defer></script>
     <script src="/shared/scripts/social-links.js?v=social-1" defer></script>
@@ -106,6 +106,7 @@
           <span class="profile-monogram" aria-hidden="true">CKM<span>_</span></span>
           <span>Caleb K Masters<small>IT SUPPORT / SYSTEMS / AUTOMATION</small></span>
         </a>
+        <button id="profile-menu-toggle" class="profile-menu-toggle" type="button" aria-expanded="false" aria-controls="profile-mobile-menu" aria-haspopup="dialog" hidden>Menu <span aria-hidden="true">&#9776;</span></button>
         <div class="profile-header-tools">
           <nav aria-label="Main navigation">
             <a href="#experience">Experience</a>
@@ -113,7 +114,9 @@
             <a href="#skills">Skills</a>
             <a href="#projects">Projects</a>
             <a href="#contact">Contact</a>
+            <button id="profile-theme-toggle" class="profile-theme-toggle" type="button" aria-expanded="false" aria-controls="profile-appearance" hidden>Theme <span aria-hidden="true">&#9662;</span></button>
           </nav>
+          <div id="profile-appearance" class="profile-appearance" role="region" aria-labelledby="profile-theme-toggle" hidden>
           <label class="profile-theme-picker" hidden>
             <span>Theme</span>
             <select id="profile-theme-select"></select>
@@ -127,7 +130,15 @@
             <select id="profile-variant-select"></select>
           </label>
           <button id="profile-theme-random" class="profile-theme-random" type="button" hidden>Random theme</button>
+          </div>
         </div>
+        <dialog id="profile-mobile-menu" class="profile-mobile-menu" aria-labelledby="profile-menu-heading">
+          <div class="profile-mobile-menu-heading">
+            <h2 id="profile-menu-heading">Navigation</h2>
+            <button id="profile-menu-close" class="profile-menu-close" type="button" autofocus>Close <span aria-hidden="true">&times;</span></button>
+          </div>
+          <div id="profile-menu-content"></div>
+        </dialog>
       </header>
 
       <nav class="public-nav" aria-label="Public sections">
@@ -164,6 +175,20 @@
               <a href="https://github.com/BitsofBitsofBitsofBits" target="_blank" rel="noreferrer">GitHub &nearr;</a>
             </div>
           </aside>
+        </section>
+
+        <section class="profile-work-preview" aria-labelledby="work-preview-heading">
+          <h2 id="work-preview-heading">Selected independent work.</h2>
+          <div class="profile-work-links">
+            <article>
+              <h3><a href="/projects/homelab/">Enterprise-style home lab &rarr;</a></h3>
+              <p>A platform for continued education and experimentation, bringing together identity, virtualization, networking, endpoint policy, and backups in one environment.</p>
+            </article>
+            <article>
+              <h3><a href="/projects/shortbits/">shortbits.net &rarr;</a></h3>
+              <p>A personal web platform built with HTML, CSS, JavaScript, and Supabase. The project combines a themed interface with public content, private messaging, and a publishing workflow.</p>
+            </article>
+          </div>
         </section>
 
         <section id="experience" class="profile-section" aria-labelledby="experience-heading">

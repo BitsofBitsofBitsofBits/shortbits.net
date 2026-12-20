@@ -810,12 +810,12 @@ function startHardwareStatus() {
   }
   refreshHardwareStatus();
   hardwareState.timer = window.setInterval(refreshHardwareStatus, hardwareStatusPollMs);
-  hardwareState.ticker = window.setInterval(tickHardwareUptime, 1000);
+  hardwareState.ticker = window.BITS_UI_TICKER.subscribe(tickHardwareUptime, [document.getElementById("hardware-window")]);
 }
 
 function stopHardwareStatus() {
   window.clearInterval(hardwareState.timer);
-  window.clearInterval(hardwareState.ticker);
+  if (typeof hardwareState.ticker === "function") hardwareState.ticker();
   hardwareState.timer = 0;
   hardwareState.ticker = 0;
 }
@@ -876,10 +876,9 @@ window.addEventListener("desktop-window:closed", (event) => {
   }
 });
 
-document.addEventListener("visibilitychange", () => {
-  if (hardwareState.timer && !document.hidden) {
-    refreshHardwareStatus();
-  }
+window.BITS_UI_TICKER.watch([document.getElementById("hardware-window")], (visible) => {
+  if (visible) startHardwareStatus();
+  else stopHardwareStatus();
 });
 
 if (!document.getElementById("hardware-window").hidden) {

@@ -23,7 +23,12 @@ Database and Edge Function changes ship from the same workflow. Add these
 
 - `SUPABASE_ACCESS_TOKEN`: a Supabase personal access token
 - `SUPABASE_DB_PASSWORD`: the project's database password
-- `TURNSTILE_SECRET_KEY` (optional): synced to the Edge Function secrets
+- `TURNSTILE_SECRET_KEY` (required): synced to the Edge Function secrets;
+  absence blocks release, never disables verification.
+- `TURNSTILE_EXPECTED_HOSTNAMES` (required environment **variable**): approved
+  CSV, normally `www.shortbits.net,shortbits.net`.
+- `TURNSTILE_EXPECTED_ACTION` (required environment **variable**): `contact`,
+  matching the widget action. Hostname/action are synced with the secret.
 - `RESEND_API_KEY`, `CONTACT_EMAIL_FROM`, `CONTACT_EMAIL_TO` (optional as a
   complete set): synced to enable contact notifications and confirmations.
   When incomplete, the workflow leaves existing Supabase email secrets alone.
@@ -32,9 +37,13 @@ Database and Edge Function changes ship from the same workflow. Add these
   If absent or incomplete, existing Supabase Twitch secrets are unchanged.
 
 The job deploys `contact-message`, `creator-videos`, `creator-twitch`,
-`spotify-now-playing`, `youtube-presence`, and `hardware-sync`, then runs `supabase db push`. When the
-required secrets are missing it logs a warning and skips, and the static
-deploy still runs if the job fails.
+`spotify-now-playing`, `youtube-presence`, and `hardware-sync`. It runs
+`supabase db push` before deploying the updated `contact-message`: the
+`20261211010000_atomic_contact_submission.sql` RPC must exist first.
+The old contact function fails closed during this short transition; coordinate
+an approved contact maintenance window and recovery plan. Do not restore
+anonymous direct inserts as a workaround. Missing required credentials or
+Turnstile configuration fail the job, and static deployment requires its success.
 Supabase commands pass `--yes` explicitly so unattended deployments can confirm
 secret synchronization, function deployment, linking, and migrations without a TTY.
 
@@ -119,7 +128,7 @@ The production Caddy server must route missing paths to the themed error page
 while retaining the HTTP 404 status. The active Caddy configuration supplies
 that internal error handling for `/404.html`.
 
-After deploying the static files, the workflow downloads
+Before releasing static files, the workflow downloads
 `/etc/caddy/Caddyfile`, updates its quoted Content Security Policy with the
 approved YouTube, Vimeo, Spotify, and Cloudflare Turnstile `frame-src` values
 plus the Cloudflare Web Analytics, Turnstile, and Lanyard WebSocket origins.
@@ -130,11 +139,13 @@ The trusted preview HTML is fetched into a sandboxed frame's `srcdoc`; productio
 It enables precompressed Brotli/gzip files and year-long immutable caching
 only for existing CSS/JS with a generated 16-hex asset version. It then
 validates the candidate
-configuration, installs it, and reloads Caddy. A failed reload restores the
-original Caddyfile automatically. The deployment user therefore needs narrowly
-scoped passwordless `sudo` access to `caddy validate`,
-`install /tmp/Caddyfile.* /etc/caddy/Caddyfile`, and
-`systemctl reload caddy`.
+configuration through the root-owned persistent installer described below.
+It also removes only the retired `https://cdn.jsdelivr.net` **script-src**
+permission after the Admin client moves to its pinned same-origin bundle;
+other sources/directives remain unchanged. HSTS is host-matched only to
+`www.shortbits.net` and `shortbits.net`, with `max-age=31536000` and no
+`includeSubDomains` or `preload`. Existing unrecognized HSTS definitions fail
+closed for owner review rather than silently broadening their scope.
 
 The Caddy updater accepts one unambiguous top-level shortbits.net site with a
 root, quoted CSP, and a simple file server. It rejects unsupported custom routing
@@ -155,3 +166,109 @@ CSP rejects. Disable that injection for these static pages in Cloudflare, or
 configure compatible nonce handling at the edge. Do not add `unsafe-inline` or
 static hashes for Cloudflare's changing injected code. This dashboard setting
 is separate from the repository and is not changed by deployment.
+
+## Owner-approved persistent Caddy installation
+
+**Prepared locally only; no server changes or authorization are implied.**
+Production deployment is blocked until the owner sets the production
+`CADDY_PERSISTENT_INSTALL_APPROVED=true` variable after completing this setup.
+Review the service/container startup command, real config path, filesystem
+mounts, file ownership, Caddy admin endpoint exposure and restart recovery.
+This implementation supports the startup file `/etc/caddy/Caddyfile`,
+`/usr/bin/caddy` and `/usr/bin/node` on Linux. It requires atomic rename inside
+`/etc/caddy`; a file-level bind mount/symlink, imported mutable config tree, or
+different container/service path requires a separately reviewed adaptation.
+Never enable `--resume` or an autosaved temporary configuration in place of
+the verified startup file. Verify that a service restart reads that exact file.
+
+Provisioning is a **manual privileged owner operation**, not a CI step:
+
+1. Retain a private, independently accessible recovery copy of the actual
+   startup configuration and service definition. Approve a maintenance/recovery
+   window and check that the config contains only the supported site layout.
+2. Install the reviewed `scripts/install-caddy-config.mjs` and
+   `scripts/update-caddy-csp.mjs` together in
+   `/usr/local/libexec/shortbits-caddy/`, owned by `root:root`, mode `0644`.
+   Their directory and all parent directories must be root-owned and not
+   writable by the deployment user/group/others. Use trusted system binaries;
+   the deploy account must not be able to replace Node, Caddy or either module.
+   The installed updater is the policy pin: update it only after owner review
+   when a later release changes the scoped transformation.
+3. Install `/usr/local/sbin/shortbits-caddy-install` as root-owned mode `0755`,
+   with exactly:
+
+   ```sh
+   #!/bin/sh
+   exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/root /usr/bin/node /usr/local/libexec/shortbits-caddy/install-caddy-config.mjs
+   ```
+
+4. Use `visudo` to grant the deployment account **only** the exact no-argument
+   command (replace `DEPLOY_ACCOUNT` with the actual account):
+
+   ```sudoers
+   Defaults:DEPLOY_ACCOUNT env_reset
+   DEPLOY_ACCOUNT ALL=(root) NOPASSWD: NOSETENV: /usr/local/sbin/shortbits-caddy-install ""
+   ```
+
+   Do not grant arbitrary `cp`, `install`, shell, Node, `systemctl`, or Caddy
+   commands. Give the deploy account approved read-only access to the startup
+   Caddyfile and existing static-site write access, not config-directory writes.
+   The startup file must be root-owned, singly linked, regular and not
+   group/world writable. Keep the Caddy admin endpoint inaccessible to the
+   deploy account; otherwise direct transient reloads could bypass this gate.
+
+The workflow sends original/candidate JSON over SSH stdin, not an uploaded
+executable. The fixed helper locks releases and recomputes its trusted updater,
+rejects arbitrary directives and stale originals, stages exclusive files in
+`/etc/caddy`, validates the candidate, compares the startup file again, atomically
+persists and syncs, compares bytes, validates the saved file, then reloads **only
+that saved path**. It compares again after reload. Any installation/comparison/
+validation/reload failure attempts to atomically restore the persisted original,
+compare, validate and reload that saved original. A release always fails on
+these errors; an unverifiable rollback explicitly requires owner recovery.
+There is no success fallback through a temporary Caddy admin-API reload.
+Root-only staging ownership plus the fixed policy pin limits the approved
+operation; it is not permission to install caller-supplied arbitrary config.
+
+Failed operations retain any surviving `.shortbits-original`/
+`.shortbits-candidate` recovery evidence in `/etc/caddy`. Stop and investigate
+before owner-approved cleanup/retry; never blindly remove a live lock or
+override failed comparisons. A killed helper can also leave
+`.shortbits-release.lock`. Existing Caddy content, media/Turnstile CSP origins,
+custom file-server options and unrelated site blocks are preserved; unsupported
+layouts fail rather than being rewritten.
+
+## Optional live blog RSS
+
+This is a separate opt-in rollout. Until approval, `/blog/feed.xml` serves the
+generated static snapshot. RSS adds no schema migration, secret, service-role
+access or editorial changes. The prepared function and shared serializer were
+integrated independently of stale Admin/changelog changes.
+
+After review, use the repository variable `BLOG_LIVE_RSS_ENABLED=true` for both
+Supabase and production jobs (do not shadow it inconsistently in environments).
+The workflow deploys `blog-feed --no-verify-jwt` and generates the scoped proxy
+candidate with `enableLiveRss=true`. The persistent installer must already be
+approved and provisioned. The direct function uses platform `SUPABASE_URL` and
+`SUPABASE_ANON_KEY`, rejects private keys, and queries only the existing eligible
+`site_blog_public_posts` projection, using database time for due schedules.
+Never forward visitor Authorization, Cookie or apikey to the database.
+
+For a manual reviewed candidate, run
+`node scripts/update-caddy-csp.mjs <candidate> --enable-live-rss`.
+The managed `handle /blog/feed.xml` rewrites only that path to the existing
+Supabase `/functions/v1/blog-feed`, sets its upstream Host and strips caller
+credentials. Ordinary updates preserve the exact managed block; altered or
+unrelated routing fails closed. It never falls back to the snapshot on a
+function/backend outage.
+
+Before approving activation, verify direct endpoint XML, public-only content,
+stable canonical GUIDs/categories, GET/HEAD/ETag and the persistent startup
+route using an approved owner test/restart plan. Configure Cloudflare to honor
+`public, max-age=0, must-revalidate` and not serve stale `/blog/feed.xml`.
+The function performs a successful fresh public query before 200/304; failures
+return 503/no-store. Reader polling remains outside the site's control.
+The static feed remains an explicit rollback only: regenerate its snapshot,
+then remove the managed proxy through an owner-reviewed persisted config change.
+Setting the opt-in variable false alone intentionally does not remove an
+already installed proxy. This local work performs none of those live checks.

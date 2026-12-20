@@ -1001,6 +1001,29 @@ function syncThemeAssets(theme) {
   if (!head) {
     return;
   }
+  const onlineCriticalHref = window.BITS_ONLINE_THEME_STYLES?.[theme.id];
+  const previousCritical = document.getElementById("bits-online-theme-stylesheet");
+  if (!onlineCriticalHref || theme.id === "default") {
+    previousCritical?.remove();
+  } else if (previousCritical?.getAttribute("href") !== onlineCriticalHref) {
+    const criticalSheet = document.createElement("link");
+    criticalSheet.id = "bits-online-theme-stylesheet";
+    criticalSheet.rel = "stylesheet";
+    criticalSheet.setAttribute("blocking", "render");
+    criticalSheet.href = onlineCriticalHref;
+    criticalSheet.addEventListener("error", () => {
+      console.error("The selected theme stylesheet could not load.");
+      window.dispatchEvent(new CustomEvent("bits:theme-error", { detail: { theme: theme.id } }));
+    }, { once: true });
+    if (previousCritical) previousCritical.replaceWith(criticalSheet);
+    else head.append(criticalSheet);
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => {
+        const base = document.querySelector("style[data-online-critical]");
+        if (base && criticalSheet.isConnected) base.after(criticalSheet);
+      }, { once: true });
+    }
+  }
   if (theme.experimental) {
     root.dataset.layoutTheme = theme.id;
   } else {

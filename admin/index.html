@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/shared/styles/styles.css?v=upgrade-134">
     <link rel="stylesheet" href="/admin/styles/admin.css?v=admin-ui-7">
     <link rel="stylesheet" href="/admin/styles/blog-recycle-bin.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" defer></script>
+    <script src="/admin/scripts/supabase-client.js" defer></script>
     <script src="/shared/scripts/supabase-config.js" defer></script>
     <script src="/shared/scripts/markdown.js?v=markdown-2" defer></script>
     <script src="/shared/scripts/blog-content.js" defer></script>
@@ -107,7 +107,7 @@
           </div>
           <div data-admin-view="restore" data-admin-view-label="Restore backup">
           <h3>Restore content</h3>
-          <p>Restoring replaces included editorial content in one database transaction. Previously deleted blog identities are protected: old backups cannot revive trashed or shredded posts, and cannot overwrite locally restored drafts. The recycle bin is unchanged. A safety backup is downloaded first. Keep other admin sessions and hardware agents idle during restoration. After restoring, reload this page and deploy to regenerate static blog pages and RSS.</p>
+          <p>Restoring replaces included editorial content in one database transaction. Previously deleted blog identities are protected: old backups cannot revive trashed or shredded posts, and cannot overwrite locally restored drafts. The recycle bin is unchanged. A safety backup is downloaded first. Keep other admin sessions and hardware agents idle during restoration. After restoring, reload this page and deploy to regenerate static blog pages and the RSS fallback. Enabled live RSS follows public revisions on its next request.</p>
           <label for="backup-file">Backup JSON file</label>
           <input id="backup-file" type="file" accept=".json,application/json">
           <label for="backup-confirm">Type RESTORE to replace current content</label>
@@ -641,7 +641,7 @@
             <h2 id="blog-editor-heading">BLOG.LOG</h2>
             <span>VISUAL WRITING AND POST MANAGEMENT</span>
           </div>
-          <p class="admin-subtitle" data-admin-view="publishing" data-admin-view-label="Publishing status">Publishing saves to the live database. Browser readers check for current public posts on load, on return to the page, and every minute while visible; edits and same-slug recreations do not need a deployment. New posts appear in the live archive through the live reader until their static route is generated. Deletions, unpublishing, and future scheduling hide an article after a successful live check. Run a deployment to refresh initial HTML, no-JavaScript copies, search/social previews, the RSS feed, and sitemap. Those static copies remain public without JavaScript or during an outage until deployment removes them; this is not immediate removal of previously public content.</p>
+          <p class="admin-subtitle" data-admin-view="publishing" data-admin-view-label="Publishing status">Publishing saves to the live database. Browser readers check for current public posts on load, on return to the page, and every minute while visible; edits and same-slug recreations do not need a deployment. New posts appear in the live archive through the live reader until their static route is generated. Deletions, unpublishing, and future scheduling hide an article after a successful live check. Enabled live RSS follows eligible public revisions on its next request; it never includes private working drafts. Run a deployment to refresh initial HTML, no-JavaScript copies, search/social previews, the static RSS fallback, and sitemap. Those static copies remain public without JavaScript or during an outage until deployment removes them; this is not immediate removal of previously public content.</p>
           <div class="repeatable-admin-actions" data-admin-view="publishing" data-admin-view-label="Publishing status">
             <button id="blog-deployment-refresh" type="button" disabled>Check static snapshot status</button>
             <a href="https://github.com/BitsofBitsofBitsofBits/shortbits.net/actions/workflows/site.yml" target="_blank" rel="noopener noreferrer">Deployment workflow</a>

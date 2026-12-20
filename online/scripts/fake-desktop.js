@@ -690,7 +690,7 @@
     });
     syncFakeDesktopArg();
     updateFakeDesktopClock();
-    window.setInterval(updateFakeDesktopClock, 1000);
+    window.BITS_UI_TICKER.subscribe(updateFakeDesktopClock, [fakeDesktop]);
 
     return {
       setVisible: setFakeDesktopVisible,

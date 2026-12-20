@@ -76,7 +76,7 @@
   }
   async function refresh() {
     window.clearTimeout(timer);
-    if (document.visibilityState !== "visible") return;
+    if (!window.BITS_UI_TICKER.isVisible(document.querySelector("#media-player"))) return;
     controller?.abort();
     controller = new AbortController();
     const requestController = controller;
@@ -104,12 +104,11 @@
       if (current === sequence && document.visibilityState === "visible") timer = window.setTimeout(refresh, 30_000);
     }
   }
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") { timeline(); refresh(); }
+  window.BITS_UI_TICKER.watch([document.querySelector("#media-player")], (visible) => {
+    if (visible) { timeline(); refresh(); }
     else { sequence++; controller?.abort(); window.clearTimeout(timer); }
   });
   window.addEventListener("pageshow", event => { if (event.persisted) refresh(); });
-  window.setInterval(timeline, 1000);
+  window.BITS_UI_TICKER.subscribe(timeline, [widget]);
   clear("loading");
-  refresh();
 })();

@@ -2,8 +2,6 @@ const allowedOrigins = new Set([
   "https://www.shortbits.net",
   "https://shortbits.net",
 ]);
-const perVisitorLimit = { count: 3, windowMs: 10 * 60_000 };
-const globalLimit = { count: 40, windowMs: 60 * 60_000 };
 const maxLinks = 3;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -69,50 +67,26 @@ function getClientIp(request: Request): string {
     ?? "unknown";
 }
 
-async function hashVisitor(ip: string): Promise<string> {
-  // Daily salt: visitors can be rate limited without storing raw IP addresses.
-  const salt = `${getServiceKey() ?? ""}:${new Date().toISOString().slice(0, 10)}`;
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${salt}:${ip}`),
-  );
+async function dailyHash(value: string, day: string): Promise<string> {
+  const secret = getServiceKey();
+  if (!secret) throw new Error("Missing hash key.");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = await crypto.subtle.sign("HMAC", key,
+    new TextEncoder().encode(JSON.stringify(["contact-v1", day, value])));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-async function countAttempts(filter: string, windowMs: number): Promise<number> {
-  const { restUrl, headers } = getServiceConnection();
-  const since = new Date(Date.now() - windowMs).toISOString();
-  const response = await fetch(
-    `${restUrl}/contact_rate_limits?select=id&created_at=gte.${encodeURIComponent(since)}${filter}`,
-    { headers: { ...headers, Prefer: "count=exact", Range: "0-0" } },
-  );
-  if (!response.ok) {
-    throw new Error(`Rate limit lookup failed with HTTP ${response.status}.`);
-  }
-  const total = response.headers.get("content-range")?.split("/")[1];
-  return Number(total ?? 0);
-}
-
-async function recordAttempt(visitorHash: string): Promise<void> {
-  const { restUrl, headers } = getServiceConnection();
-  await fetch(`${restUrl}/contact_rate_limits`, {
-    method: "POST",
-    headers: { ...headers, Prefer: "return=minimal" },
-    body: JSON.stringify({ visitor_hash: visitorHash }),
-  });
-  const cutoff = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
-  await fetch(`${restUrl}/contact_rate_limits?created_at=lt.${encodeURIComponent(cutoff)}`, {
-    method: "DELETE",
-    headers,
-  });
 }
 
 type VerificationResult = { ok: true } | { ok: false; status: 403 | 503; error: string };
 
 async function verifyTurnstile(token: string, ip: string): Promise<VerificationResult> {
-  const secret = Deno.env.get("TURNSTILE_SECRET_KEY");
-  if (!secret) {
-    return { ok: true };
+  const secret = Deno.env.get("TURNSTILE_SECRET_KEY")?.trim();
+  const hostnames = (Deno.env.get("TURNSTILE_EXPECTED_HOSTNAMES") ?? "").split(",").map((host) => host.trim());
+  const action = Deno.env.get("TURNSTILE_EXPECTED_ACTION");
+  if (!secret || /^[123]x0+[A-Z]{2}$/.test(secret) || action !== "contact"
+    || !hostnames.length || hostnames.some((host) => !allowedOrigins.has(`https://${host}`))) {
+    console.error("Contact Siteverify configuration unavailable.");
+    return { ok: false, status: 503, error: "Verification service is unavailable. Please try again shortly. (siteverify-unavailable)" };
   }
   if (!token) {
     console.error("Contact Siteverify rejected: missing-input-response (no token submitted).");
@@ -134,9 +108,13 @@ async function verifyTurnstile(token: string, ip: string): Promise<VerificationR
       return { ok: false, status: 503, error: "Verification service is unavailable. Please try again shortly. (siteverify-unavailable)" };
     }
     const result = await response.json();
-    if (result?.success === true) {
+    if (result?.success === true && hostnames.includes(result.hostname) && result.action === action) {
       console.info("Contact Siteverify accepted.");
       return { ok: true };
+    }
+    if (result?.success === true) {
+      console.error("Contact Siteverify rejected: site-context-mismatch.");
+      return { ok: false, status: 403, error: "Verification failed. Refresh the page and try again. (site-context-mismatch)" };
     }
     const knownCodes = new Set([
       "missing-input-secret", "invalid-input-secret", "missing-input-response",
@@ -199,7 +177,7 @@ async function sendContactEmails(name: string, email: string, message: string) {
       console.info(`Contact ${kind} email accepted by Resend: ${result.id}`);
       return "accepted";
     } catch (error) {
-      console.error(`Contact ${kind} email request failed:`, error);
+      console.error(`Contact ${kind} email request failed:`, error instanceof Error ? error.name : "UnknownError");
       return "failed";
     }
   }
@@ -231,7 +209,7 @@ Deno.serve(async (request) => {
   }
 
   const body = await request.json().catch(() => null);
-  if (!body || typeof body !== "object") {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return jsonResponse(request, { error: "Invalid request." }, 400);
   }
 
@@ -254,6 +232,9 @@ Deno.serve(async (request) => {
   if ((message.match(/https?:\/\/|www\./gi) ?? []).length > maxLinks) {
     return jsonResponse(request, { error: `Messages can include at most ${maxLinks} links.` }, 400);
   }
+  if (turnstileToken.length > 2048) {
+    return jsonResponse(request, { error: "Invalid verification token." }, 400);
+  }
 
   const ip = getClientIp(request);
   try {
@@ -262,30 +243,52 @@ Deno.serve(async (request) => {
       return jsonResponse(request, { error: verification.error }, verification.status);
     }
 
-    const visitorHash = await hashVisitor(ip);
-    const [visitorAttempts, totalAttempts] = await Promise.all([
-      countAttempts(`&visitor_hash=eq.${visitorHash}`, perVisitorLimit.windowMs),
-      countAttempts("", globalLimit.windowMs),
+    const now = Date.now();
+    const today = new Date(now).toISOString().slice(0, 10);
+    const yesterday = new Date(now - 24 * 60 * 60_000).toISOString().slice(0, 10);
+    const submission = JSON.stringify([ip, name, email, message]);
+    const [visitorHash, previousVisitorHash, submissionHash, previousSubmissionHash] = await Promise.all([
+      dailyHash(JSON.stringify(["visitor", ip]), today),
+      dailyHash(JSON.stringify(["visitor", ip]), yesterday),
+      dailyHash(JSON.stringify(["submission", submission]), today),
+      dailyHash(JSON.stringify(["submission", submission]), yesterday),
     ]);
-    if (visitorAttempts >= perVisitorLimit.count || totalAttempts >= globalLimit.count) {
-      return jsonResponse(request, { error: "Too many messages right now. Please try again later." }, 429);
-    }
-    await recordAttempt(visitorHash);
-
+    const tokenDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(turnstileToken));
+    const tokenHash = Array.from(new Uint8Array(tokenDigest), (byte) => byte.toString(16).padStart(2, "0")).join("");
     const { restUrl, headers } = getServiceConnection();
-    const insert = await fetch(`${restUrl}/messages`, {
+    // Quotas, replay detection, attempt recording and storage share one DB transaction.
+    const insert = await fetch(`${restUrl}/rpc/submit_contact_message`, {
       method: "POST",
-      headers: { ...headers, Prefer: "return=minimal" },
-      body: JSON.stringify({ name, email: email || null, message }),
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
+      body: JSON.stringify({
+        p_visitor_hash: visitorHash, p_previous_visitor_hash: previousVisitorHash,
+        p_submission_hash: submissionHash, p_previous_submission_hash: previousSubmissionHash,
+        p_token_hash: tokenHash, p_name: name, p_email: email || null, p_message: message,
+      }),
     });
     if (!insert.ok) {
-      console.error("Message insert failed:", insert.status, await insert.text());
-      return jsonResponse(request, { error: "Message service is unavailable." }, 502);
+      throw new Error(`Contact transaction HTTP ${insert.status}.`);
+    }
+    const result = await insert.json();
+    if (result?.ok === false && result.reason === "rate_limited") {
+      return jsonResponse(request, { error: "Too many messages right now. Please try again later." }, 429);
+    }
+    if (result?.ok === false && result.reason === "verification_reused") {
+      return jsonResponse(request, { error: "Verification was already used. Complete a fresh check and try again." }, 403);
+    }
+    if (result?.ok !== true || typeof result.duplicate !== "boolean") {
+      throw new Error("Invalid contact transaction receipt.");
+    }
+    if (result.duplicate) {
+      return jsonResponse(request, { ok: true, duplicate: true,
+        emailDelivery: { notification: "not_retried", confirmation: email ? "not_retried" : "not_requested" } });
     }
     const emailDelivery = await sendContactEmails(name, email, message);
     return jsonResponse(request, { ok: true, emailDelivery });
   } catch (error) {
-    console.error("Contact submission failed:", error);
-    return jsonResponse(request, { error: "Message service is unavailable." }, 502);
+    console.error("Contact submission failed:", error instanceof Error ? error.name : "UnknownError");
+    return jsonResponse(request, { error: "Message status could not be confirmed. If you retry, use the same details to avoid duplicate messages." }, 502);
   }
 });

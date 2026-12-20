@@ -136,18 +136,28 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SUPABASE_PROJECT_REF: arjwrycitgobvlodmkeo
+      TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+      TURNSTILE_EXPECTED_HOSTNAMES: ${{ vars.TURNSTILE_EXPECTED_HOSTNAMES }}
+      TURNSTILE_EXPECTED_ACTION: ${{ vars.TURNSTILE_EXPECTED_ACTION }}
     steps:
       - name: Check Supabase credentials
         id: credentials
         shell: bash
         run: |
-          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "::error::Required Supabase release credentials are missing; database migrations cannot be verified."
             exit 1
           fi
+          if [ -z "${TURNSTILE_SECRET_KEY//[[:space:]]/}" ] || [[ "$TURNSTILE_SECRET_KEY" =~ ^[123]x0+[A-Z]{2}$ ]] || [ "$TURNSTILE_EXPECTED_ACTION" != "contact" ]; then
+            echo "::error::Contact release requires a real TURNSTILE_SECRET_KEY (not a published test key) and TURNSTILE_EXPECTED_ACTION=contact."
+            exit 1
+          fi
+          if ! [[ "$TURNSTILE_EXPECTED_HOSTNAMES" =~ ^(www\.shortbits\.net|shortbits\.net)(,(www\.shortbits\.net|shortbits\.net))*$ ]]; then
+            echo "::error::TURNSTILE_EXPECTED_HOSTNAMES must be a nonempty CSV of approved shortbits.net hosts."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Check out repository
         if: steps.credentials.outputs.ready == 'true'
@@ -163,18 +173,16 @@ jobs:
         if: steps.credentials.outputs.ready == 'true'
         shell: bash
         env:
-          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           CONTACT_EMAIL_FROM: ${{ secrets.CONTACT_EMAIL_FROM }}
           CONTACT_EMAIL_TO: ${{ secrets.CONTACT_EMAIL_TO }}
           TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
           TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
         run: |
-          if [ -n "$TURNSTILE_SECRET_KEY" ]; then
-            supabase secrets set --yes --project-ref "$SUPABASE_PROJECT_REF" TURNSTILE_SECRET_KEY="$TURNSTILE_SECRET_KEY"
-          else
-            echo "TURNSTILE_SECRET_KEY is not set; the contact function will skip the Turnstile check."
-          fi
+          supabase secrets set --yes --project-ref "$SUPABASE_PROJECT_REF" \
+            TURNSTILE_SECRET_KEY="$TURNSTILE_SECRET_KEY" \
+            TURNSTILE_EXPECTED_HOSTNAMES="$TURNSTILE_EXPECTED_HOSTNAMES" \
+            TURNSTILE_EXPECTED_ACTION="$TURNSTILE_EXPECTED_ACTION"
           if [ -n "$RESEND_API_KEY" ] && [ -n "$CONTACT_EMAIL_FROM" ] && [ -n "$CONTACT_EMAIL_TO" ]; then
             supabase secrets set --yes --project-ref "$SUPABASE_PROJECT_REF" \
               RESEND_API_KEY="$RESEND_API_KEY" \
@@ -191,20 +199,19 @@ jobs:
             echo "Twitch secrets are not configured in GitHub; existing Supabase Twitch secrets are unchanged."
           fi
 
-      # The function must exist before the migration revokes direct inserts into messages.
-      - name: Deploy contact Edge Function
+      - name: Deploy creator videos Edge Function
         if: steps.credentials.outputs.ready == 'true'
         run: >-
-          supabase functions deploy contact-message
+          supabase functions deploy creator-videos
           --yes
           --project-ref "$SUPABASE_PROJECT_REF"
           --no-verify-jwt
           --use-api
 
-      - name: Deploy creator videos Edge Function
-        if: steps.credentials.outputs.ready == 'true'
+      - name: Deploy optional anonymous live blog RSS
+        if: steps.credentials.outputs.ready == 'true' && vars.BLOG_LIVE_RSS_ENABLED == 'true'
         run: >-
-          supabase functions deploy creator-videos
+          supabase functions deploy blog-feed
           --yes
           --project-ref "$SUPABASE_PROJECT_REF"
           --no-verify-jwt
@@ -289,6 +296,17 @@ jobs:
           supabase link --yes --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
           supabase db push --yes --linked --password "$SUPABASE_DB_PASSWORD"
 
+      # The atomic submission RPC must exist before the updated function can accept messages.
+      # During this transition the old function fails closed; no direct-insert fallback is allowed.
+      - name: Deploy contact Edge Function after atomic quota migration
+        if: steps.credentials.outputs.ready == 'true'
+        run: >-
+          supabase functions deploy contact-message
+          --yes
+          --project-ref "$SUPABASE_PROJECT_REF"
+          --no-verify-jwt
+          --use-api
+
       - name: Deploy optional changelog publisher
         if: steps.credentials.outputs.ready == 'true' && vars.CHANGELOG_AUTO_PUBLISH_ENABLED == 'true'
         run: >-
@@ -329,6 +347,15 @@ jobs:
         run: |
           if [ "$BLOG_RECYCLE_BIN_PURGE_CONFIRMED" != "true" ]; then
             echo "::error::Recycle-bin release requires the approved durable database purge job and private recovery readiness. Verify the named pg_cron job and a successful run, then set BLOG_RECYCLE_BIN_PURGE_CONFIRMED=true."
+            exit 1
+          fi
+
+      - name: Require owner-approved persistent Caddy setup
+        env:
+          CADDY_PERSISTENT_INSTALL_APPROVED: ${{ vars.CADDY_PERSISTENT_INSTALL_APPROVED }}
+        run: |
+          if [ "$CADDY_PERSISTENT_INSTALL_APPROVED" != "true" ]; then
+            echo "::error::Owner must approve and provision the fixed-path persistent Caddy installer and verify service startup/recovery before release."
             exit 1
           fi
 
@@ -373,6 +400,34 @@ jobs:
       - name: Validate production build
         run: node scripts/validate-site.mjs --root .site-build
 
+      - name: Persist and verify scoped Caddy configuration before releasing files
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          BLOG_LIVE_RSS_ENABLED: ${{ vars.BLOG_LIVE_RSS_ENABLED }}
+        run: |
+          set -euo pipefail
+          mkdir -m 700 .caddy-release
+          trap 'rm -rf .caddy-release' EXIT
+          scp -P "${DEPLOY_PORT}" \
+            "${DEPLOY_USER}@${DEPLOY_HOST}:/etc/caddy/Caddyfile" \
+            .caddy-release/original
+          node --input-type=module <<'JS'
+          import { readFile, writeFile } from "node:fs/promises";
+          import { updateCaddyConfig } from "./scripts/update-caddy-csp.mjs";
+          const original = await readFile(".caddy-release/original", "utf8");
+          const enableLiveRss = process.env.BLOG_LIVE_RSS_ENABLED === "true";
+          const candidate = updateCaddyConfig(original, { enableLiveRss });
+          await writeFile(".caddy-release/request.json", JSON.stringify({ original, candidate, enableLiveRss }), { mode: 0o600 });
+          JS
+          # Root-owned helper recomputes the scoped transform and rejects version drift.
+          # No arbitrary sudo cp, shell, systemctl, or temporary-config reload is allowed.
+          ssh -p "${DEPLOY_PORT}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            'sudo -n /usr/local/sbin/shortbits-caddy-install' \
+            < .caddy-release/request.json
+
       - name: Deploy static site
         shell: bash
         env:
@@ -402,42 +457,6 @@ jobs:
               ".site-build/blog/${collection}/" \
               "${DEPLOY_USER}@${DEPLOY_HOST}:/srv/bitsofbits/blog/${collection}/"
           done
-
-      - name: Configure integrations, canonical host, and versioned asset caching
-        shell: bash
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
-          CADDYFILE_PATH: /etc/caddy/Caddyfile
-        run: |
-          set -euo pipefail
-          scp -P "${DEPLOY_PORT}" \
-            "${DEPLOY_USER}@${DEPLOY_HOST}:${CADDYFILE_PATH}" \
-            /tmp/Caddyfile.original
-          cp /tmp/Caddyfile.original /tmp/Caddyfile.candidate
-          node scripts/update-caddy-csp.mjs /tmp/Caddyfile.candidate
-          scp -P "${DEPLOY_PORT}" \
-            /tmp/Caddyfile.original \
-            /tmp/Caddyfile.candidate \
-            "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/"
-          ssh -p "${DEPLOY_PORT}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            "set -eu; \
-            caddy validate --config /tmp/Caddyfile.candidate --adapter caddyfile; \
-            persisted=false; \
-            if cp /tmp/Caddyfile.candidate '${CADDYFILE_PATH}' 2>/dev/null; then \
-              persisted=true; \
-            else \
-              echo 'Caddyfile is not writable; applying through the Caddy admin API.'; \
-            fi; \
-            if ! caddy reload --config /tmp/Caddyfile.candidate --adapter caddyfile; then \
-              if [ \"\$persisted\" = true ]; then \
-                cp /tmp/Caddyfile.original '${CADDYFILE_PATH}'; \
-              fi; \
-              caddy reload --config /tmp/Caddyfile.original --adapter caddyfile; \
-              exit 1; \
-            fi; \
-            rm -f /tmp/Caddyfile.original /tmp/Caddyfile.candidate"
 
   health:
     if: always() && needs.deploy.result == 'success'

@@ -19,6 +19,7 @@ let dragState = null;
 let resizeState = null;
 let isApplyingWindowUrl = false;
 const desktopWindowOpeners = new Map();
+const pendingWindowOpens = new Map();
 
 function getDesktopWindowSlug(windowElement) {
   return windowElement.id.replace(/-window$/, "");
@@ -193,7 +194,23 @@ function resizeDesktopWindowFromEdge(state, clientX, clientY) {
   state.windowElement.style.height = `${height}px`;
 }
 
-function openDesktopWindow(windowElement, launcher = null, syncUrl = true) {
+function openDesktopWindow(windowElement, launcher = null, syncUrl = true, prepared = false) {
+  if (!prepared && window.BITS_RUNTIME) {
+    const request = Symbol();
+    const initialFocus = document.activeElement;
+    pendingWindowOpens.set(windowElement, request);
+    return window.BITS_RUNTIME.prepareWindow(windowElement.id).then(() => {
+      if (pendingWindowOpens.get(windowElement) !== request) return;
+      pendingWindowOpens.delete(windowElement);
+      const currentFocus = document.activeElement;
+      const preserveFocus = currentFocus !== initialFocus && currentFocus?.isConnected
+        && currentFocus.closest(".desktop-window:not([hidden])")
+        && !currentFocus.matches("[data-window-close]");
+      openDesktopWindow(windowElement, launcher, syncUrl, true);
+      if (preserveFocus) currentFocus.focus();
+    }).catch((error) => window.BITS_RUNTIME.featureNotice(windowElement.id, error,
+      () => openDesktopWindow(windowElement, launcher, syncUrl)));
+  }
   if (windowElement.hasAttribute("data-desktop-only") && !desktopExperienceQuery.matches) {
     window.dispatchEvent(new CustomEvent("desktop-window:desktop-required", {
       detail: { windowId: windowElement.id },
@@ -251,6 +268,7 @@ function openDesktopWindow(windowElement, launcher = null, syncUrl = true) {
 }
 
 function closeDesktopWindow(windowElement, syncUrl = true) {
+  pendingWindowOpens.delete(windowElement);
   windowElement.hidden = true;
   windowElement.classList.remove("is-minimized", "is-workspace-active");
   updateDesktopWindowCount();
@@ -282,6 +300,7 @@ function closeDesktopWindow(windowElement, syncUrl = true) {
 }
 
 function applyDesktopWindowUrl() {
+  pendingWindowOpens.clear();
   isApplyingWindowUrl = true;
   const linkedSlugs = getLinkedDesktopWindowSlugs();
   const linkedWindows = new Set(
@@ -302,6 +321,7 @@ function applyDesktopWindowUrl() {
 }
 
 function resetDesktopWindowLayout() {
+  pendingWindowOpens.clear();
   desktopWindows.forEach((windowElement) => {
     windowElement.hidden = true;
     windowElement.classList.remove("is-minimized", "is-dragging", "is-resizing", "is-workspace-active");
@@ -612,7 +632,7 @@ window.BITS_DESKTOP_WINDOWS = {
     if (!windowElement) {
       throw new Error(`Unknown desktop window: ${slug}`);
     }
-    openDesktopWindow(windowElement);
+    return openDesktopWindow(windowElement);
   },
   close(slug) {
     const element = desktopWindowsBySlug.get(slug);

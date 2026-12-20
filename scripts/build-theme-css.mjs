@@ -15,7 +15,7 @@ export async function buildThemeCss() {
   return filterCssForMarkup(source, markup);
 }
 
-export function filterCssForMarkup(source, markup) {
+export function filterCssForMarkup(source, markup, { matchesSelector } = {}) {
   const classes = new Set([
     "is-rgb-mode", "is-performance-lite", "is-page-hidden",
     "theme-picker", "theme-picker-native", "theme-picker-list", "theme-picker-branch", "theme-picker-choice",
@@ -63,7 +63,8 @@ export function filterCssForMarkup(source, markup) {
     const known = ([, prefix, name]) => (prefix === "." ? classes : ids).has(name);
     // A grouped :is() rule can share one declaration between desktop and
     // compact controls. Keep the whole group when any compact control uses it.
-    return tokens.every(known) || (selector.includes(":is(") && tokens.some(known));
+    const shared = tokens.every(known) || (selector.includes(":is(") && tokens.some(known));
+    return shared && (!matchesSelector || matchesSelector(selector));
   }
 
   function filterRules(css) {

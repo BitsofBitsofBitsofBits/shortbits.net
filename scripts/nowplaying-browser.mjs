@@ -297,6 +297,7 @@ try {
     await page.evaluate(() => {
       window.__visible = false;
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => window.__visible ? "visible" : "hidden" });
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => !window.__visible });
       document.dispatchEvent(new Event("visibilitychange"));
     });
     const hiddenRequests = [spotifyRequests, youtubeRequests];

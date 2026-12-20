@@ -50,6 +50,14 @@ async function setup(source, initialPayload, options = {}) {
       return { ok: true, json: async () => payload };
     },
   });
+  window.BITS_UI_TICKER = {
+    subscribe() {},
+    isVisible: (target) => Boolean(target) && context.document.visibilityState === "visible",
+    watch(targets, callback) {
+      visibility.visibilitychange = () => callback(context.document.visibilityState === "visible");
+      visibility.visibilitychange();
+    },
+  };
   vm.runInContext(source, context);
   await new Promise(setImmediate);
   return {

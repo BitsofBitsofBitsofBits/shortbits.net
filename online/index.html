@@ -59,6 +59,7 @@
     <link rel="stylesheet" href="/online/styles/launcher.css?v=launcher-2">
     <link rel="stylesheet" href="/online/styles/media-player.css?v=media-1">
     <link rel="stylesheet" href="/shared/styles/contact-reliability.css?v=contact-1">
+    <script src="/shared/scripts/ui-ticker.js" type="application/x-bits-runtime"></script>
     <script src="/shared/scripts/messages.js?v=messages-13" type="application/x-bits-runtime"></script>
     <script src="/shared/scripts/markdown.js?v=markdown-2" type="application/x-bits-runtime"></script>
     <script src="/shared/scripts/message-text.js?v=messages-1" type="application/x-bits-runtime"></script>
@@ -536,6 +537,13 @@
         </details>
       </nav>
 
+      <nav class="primary-destinations" aria-label="Main destinations">
+        <a href="/professional/">About <small>ABOUT_ME.TXT</small></a>
+        <a href="/projects/">Projects <small>PROJECTS.DIR</small></a>
+        <a href="/blog/">Blog <small>BLOG.LOG</small></a>
+        <a href="#contact-section">Contact <small>SEND_MESSAGE</small></a>
+      </nav>
+
       <section
         class="profile"
         itemscope
@@ -701,13 +709,13 @@
       <a class="media-presentation-link" href="/nowplaying/">OPEN NOW PLAYING // PRESENTATION &#8599;</a>
       </div>
 
-      <section class="link-section" aria-labelledby="link-heading">
+      <details class="link-section secondary-destinations">
+        <summary id="link-heading">Elsewhere on the internet <span id="link-count">00 NODES</span></summary>
         <div class="section-label">
-          <h2 id="link-heading">SELECT_DESTINATION</h2>
-          <span id="link-count">00 NODES</span>
+          <h2>SELECT_DESTINATION</h2>
         </div>
         <div id="link-grid" class="link-grid"></div>
-      </section>
+      </details>
 
       <section class="content-files-section" aria-labelledby="content-files-heading">
         <div class="section-label">
@@ -754,7 +762,7 @@
         </div>
       </section>
 
-      <section class="contact-section" aria-labelledby="contact-heading">
+      <section id="contact-section" class="contact-section" aria-labelledby="contact-heading">
         <div class="section-label">
           <h2 id="contact-heading">TRANSMIT_MESSAGE</h2>
           <span>PRIVATE CHANNEL</span>

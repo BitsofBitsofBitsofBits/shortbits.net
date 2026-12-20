@@ -33,14 +33,25 @@ try {
     await page.goto(`${server.origin}/online/`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0);
     assert.equal(await page.locator("style[data-online-critical]").count(), 1);
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.runtime), "pending");
+    await page.waitForFunction(() => document.documentElement.dataset.runtime === "ready");
     assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(
-      (entry) => new URL(entry.name).pathname === "/online/scripts/script.js",
-    )), false, "enhancements must wait for full styles");
+      (entry) => new URL(entry.name).pathname === "/online/styles/site.css",
+    )), false, "critical controls must not wait for optional window styles");
     await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important}" });
     const themes = await page.evaluate(() => window.BITS_INTERFACE_THEMES.filter((theme) => !theme.experimental)
       .flatMap((theme) => (theme.schemes || ["dark", "light"]).map((scheme) => ({ id: theme.id, scheme }))));
     async function snapshot(theme) {
+      await page.evaluate(({ id, scheme }) => {
+        window.BITS_THEME_PREFERENCE.apply(id, { scheme });
+      }, theme);
+      await page.waitForFunction(() => {
+        return ["bits-online-theme-stylesheet", "bits-theme-stylesheet"].every((id) => {
+          const sheet = document.getElementById(id);
+          return !sheet || Boolean(sheet.sheet?.cssRules.length);
+        });
+      });
+      await page.evaluate(() => new Promise((resolvePaint) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolvePaint))));
       return page.evaluate(({ id, scheme }) => {
         document.documentElement.dataset.interfaceTheme = id;
         document.documentElement.dataset.colorScheme = scheme;
@@ -60,7 +71,7 @@ try {
     const before = [];
     for (const theme of themes) before.push(await snapshot(theme));
     release();
-    await page.waitForFunction(() => document.documentElement.dataset.runtime === "ready");
+    await page.evaluate(() => window.BITS_RUNTIME.prepareWindow("settings-window"));
     for (let index = 0; index < themes.length; index++) {
       assert.deepEqual(await snapshot(themes[index]), before[index],
         `${width}px ${themes[index].id} ${themes[index].scheme}: full CSS changed first-paint styles`);

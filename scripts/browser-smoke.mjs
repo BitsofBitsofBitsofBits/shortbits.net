@@ -82,11 +82,15 @@ try {
       assert.deepEqual(violations, [], `${width}px ${path}: accessibility violations`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), `${width}px ${path}: horizontal overflow`);
       if (path !== "/missing-bits-check") {
+        const mobileMenu = page.locator("#profile-menu-toggle");
+        const revealMenu = await mobileMenu.isVisible();
+        if (revealMenu) await mobileMenu.click();
         const navigation = page.locator('nav.public-nav[aria-label="Public sections"]');
         for (const href of ["/professional/", "/online/", "/projects/", "/blog/", "/?choose", "/privacy/"]) {
           assert.equal(await navigation.locator(`a[href="${href}"]`).isVisible(), true,
             `${width}px ${path}: ${href} is discoverable`);
         }
+        if (revealMenu) await page.keyboard.press("Escape");
       }
       if (path === "/online/") {
         const chrome = await page.evaluate(() => {

@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="/shared/styles/accessibility.css">
   <link rel="stylesheet" href="/admin/styles/blog-writer.css">
   <link rel="stylesheet" href="/admin/styles/blog-recycle-bin.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="/admin/scripts/supabase-client.js" defer></script>
   <script src="/shared/scripts/supabase-config.js" defer></script>
   <script src="/shared/scripts/markdown.js" defer></script>
   <script src="/shared/scripts/blog-content.js" defer></script>
@@ -106,7 +106,7 @@
         <label class="writer-title-label">Title<input id="writer-title" name="title" maxlength="160" placeholder="Your title"></label>
         <label>Excerpt<textarea name="excerpt" maxlength="500" placeholder="A short introduction"></textarea></label>
         <div id="writer-body" class="blog-markdown" aria-describedby="writer-help"></div>
-        <p id="writer-help">Changes autosave to a private draft after a typing pause. Ctrl/Command+S saves a checkpoint. Only Publish revision changes the live article; a future publish time schedules the chosen revision. History keeps the latest 100 checkpoints, every 5 minutes and on manual saves, publishing and restores. Protected legacy sections keep their original source. RSS, sitemap and no-JavaScript snapshots still refresh on deployment.</p>
+        <p id="writer-help">Changes autosave to a private draft after a typing pause. Ctrl/Command+S saves a checkpoint. Only Publish revision changes the live article; a future publish time schedules the chosen revision. History keeps the latest 100 checkpoints, every 5 minutes and on manual saves, publishing and restores. Protected legacy sections keep their original source. When enabled on the server, live RSS follows public revisions on its next request. The static feed fallback, sitemap and no-JavaScript snapshots still refresh on deployment.</p>
       </article>
     </form>
   </main>

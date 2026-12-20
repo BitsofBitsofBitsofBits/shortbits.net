@@ -22,6 +22,7 @@ test("About does no timezone work while hidden and refreshes immediately on open
   vm.runInNewContext(source, {
     document,
     window: {
+      BITS_UI_TICKER: { subscribe(callback) { tick = callback; } },
       addEventListener: (name, callback) => events.set(name, callback),
       setInterval: (callback) => { tick = callback; },
     },

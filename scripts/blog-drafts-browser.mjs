@@ -75,7 +75,7 @@ try {
   });
   await context.route("**/*", async route => {
     const url = new URL(route.request().url());
-    if (url.hostname === "cdn.jsdelivr.net") return route.fulfill({ contentType: "application/javascript", body: "window.supabase={createClient:()=>window.__writerClient};" });
+    if (url.origin === server.origin && url.pathname === "/admin/scripts/supabase-client.js") return route.fulfill({ contentType: "application/javascript", body: "window.supabase={createClient:()=>window.__writerClient};" });
     if (url.pathname.endsWith("/rest/v1/site_blog_public_posts")) {
       const slug = url.searchParams.get("slug")?.replace(/^eq\./, "");
       return route.fulfill({ contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify((await publicRows()).filter(row => !slug || row.slug === slug)) });
