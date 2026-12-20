@@ -100,9 +100,10 @@ Resume callbacks use actual elapsed time, not accumulated timer ticks.
 Admin's exact Supabase client dependency is pinned in the lockfile and bundled
 by `scripts/build-admin-client.mjs` into a same-origin browser asset during every
 site build. Source-only dependency updates must regenerate the bundle; no CDN
-fallback is used. Unpublished grouped notes live in
-`releases/unpublished-site-optimization.json`; they are not the publishing
-manifest and intentionally do not reserve the next release version.
+fallback is used. The approved grouped optimization notes are promoted to
+`releases/changelog.json` for release 2.0.8. Existing publication receipts and
+historical notes remain intact; optional RSS activation and owner-only policy
+enforcement are not part of this rollout.
 
 Run `node --test scripts/blog-views.test.mjs scripts/blog-client.test.mjs scripts/build-content.test.mjs`
 for anonymous blog views: database permissions/publication, daily receipt

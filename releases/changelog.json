@@ -1,14 +1,26 @@
 {
-  "release_id": "blog-visual-writer-recycle-bin-v1",
-  "version": "2.0.7",
+  "release_id": "site-optimization-v1",
+  "version": "2.0.8",
   "notes": [
     {
-      "title": "One visual blog writer",
-      "summary": "New posts and edits open directly in the visual writer, replacing the separate Admin Markdown form. Private autosave, history, tags, series and explicit publishing stay in the writer; Admin retains post management. Existing Markdown and backups remain intact, with protected legacy sections and explicit lossless import."
+      "title": "A lighter terminal, the same playground",
+      "summary": "Online paints with selected-theme first-screen styles, then loads optional windows and media features when needed. Shared visible-only clocks and paused background polling reduce unused work. Plain-language About, Projects, Blog and Contact links sit near the top; external profiles remain in an accessible secondary menu."
     },
     {
-      "title": "Private blog recycle bin",
-      "summary": "Deleted posts leave live public data immediately and can be restored as private drafts for 30 days. Admin and the visual writer show deletion/expiry dates and offer confirmed irreversible shredding. Server versions and content-free identity guards protect against stale edits and ordinary backup resurrection; approved schedules do not reactivate on restore. Database expiry cleanup requires the approved scheduler setup; existing backups, cached copies and uploaded images are not erased."
+      "title": "A clearer Professional profile",
+      "summary": "One Theme control retains the full appearance collection, a compact mobile menu keeps navigation reachable, and a factual selected-work preview appears before the full experience and education sections. Profile switching and printable resume access remain available."
+    },
+    {
+      "title": "Safer contact handling",
+      "summary": "Production contact verification fails closed when unavailable, binds verification to the approved site/action, and uses database-backed atomic visitor/global limits and duplicate-submission protection."
+    },
+    {
+      "title": "Persistent release and Admin safeguards",
+      "summary": "Admin and the visual writer use a pinned self-hosted Supabase client instead of a floating CDN dependency. Releases require an approved persistent Caddy installation path with saved-file verification and rollback; transient-only reloads no longer count as success. HSTS is host-scoped without subdomain or preload commitments."
+    },
+    {
+      "title": "Live RSS prepared, not activated",
+      "summary": "A prepared optional live endpoint preserves /blog/feed.xml subscribers and stable item identity while following eligible published revisions and due schedules. Backend failures return explicit non-cacheable errors. Production activation remains off: the current feed, search, sitemap and no-JavaScript snapshots still require deployment. Owner-only database restrictions also remain staged for a separately approved rollout."
     }
   ]
 }
