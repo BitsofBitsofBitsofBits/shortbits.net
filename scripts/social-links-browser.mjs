@@ -44,6 +44,11 @@ try {
       assert.equal(await page.locator(`${selector} .link-title img`).count(), 0);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2));
       if (path === "/online/") {
+        const disclosure = page.locator(".secondary-destinations");
+        assert.equal(await disclosure.getAttribute("open"), null);
+        await disclosure.locator("summary").click();
+        await page.waitForFunction(() => document.querySelector(".secondary-destinations").open);
+        await page.locator(selector).first().waitFor({ state: "visible" });
         await page.locator("#interface-theme-select").selectOption("fluent", { force: true });
         await page.waitForFunction(() => document.documentElement.dataset.interfaceTheme === "fluent");
         for (const card of [page.locator(selector).first(), page.locator(selector).nth(1)]) {
