@@ -250,7 +250,7 @@ function openDesktopWindow(windowElement, launcher = null, syncUrl = true, prepa
   focusDesktopWindow(windowElement);
   updateDesktopWindowCount();
   window.dispatchEvent(new CustomEvent("desktop-window:opened", {
-    detail: { windowId: windowElement.id, newlyOpened },
+    detail: { windowId: windowElement.id, newlyOpened, restored: !syncUrl },
   }));
   openedDesktopWindowIds.add(windowElement.id);
   if (openedDesktopWindowIds.size === desktopWindows.length) {

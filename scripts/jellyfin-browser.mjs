@@ -101,6 +101,8 @@ try {
       }
     }
     const refresh = async () => {
+      await page.locator("#jellyfin-widget").scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => window.BITS_UI_TICKER.isVisible(document.querySelector("#jellyfin-widget")));
       now = await page.evaluate(() => Date.now());
       const request = page.waitForResponse(response => response.url().includes("/jellyfin-presence"));
       await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
@@ -133,6 +135,7 @@ try {
     assert.equal(await page.locator("#youtube-widget").getAttribute("data-state"), "playing");
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
       document.dispatchEvent(new Event("visibilitychange"));
     });
     const hiddenRequests = requests;
@@ -142,6 +145,7 @@ try {
     now = await page.evaluate(() => Date.now());
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await page.waitForFunction(() => document.querySelector("#jellyfin-widget").dataset.state === "playing");

@@ -34,7 +34,8 @@ function canRefreshEink() {
 }
 
 function refreshEink(event) {
-  if (event.detail?.newlyOpened !== true || !canRefreshEink() || Date.now() - lastEinkRefresh < 2000) return;
+  if (event.detail?.newlyOpened !== true || event.detail.restored
+    || !canRefreshEink() || Date.now() - lastEinkRefresh < 2000) return;
   lastEinkRefresh = Date.now();
   const overlay = document.createElement("div");
   overlay.className = "eink-refresh-overlay";

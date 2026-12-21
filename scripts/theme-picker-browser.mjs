@@ -10,6 +10,12 @@ const rootIndex = args.indexOf("--root");
 const server = await startSiteServer(resolve(rootIndex < 0 ? "." : args[rootIndex + 1]));
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 let browser;
+const revealProfessionalAppearance = async (page) => {
+  const menu = page.locator("#profile-menu-toggle");
+  if (await menu.isVisible() && await menu.getAttribute("aria-expanded") !== "true") await menu.click();
+  const theme = page.locator("#profile-theme-toggle");
+  if (await theme.getAttribute("aria-expanded") !== "true") await theme.click();
+};
 try {
   browser = await chromium.launch({
     ...(process.env.BITS_BROWSER_CHANNEL ? { channel: process.env.BITS_BROWSER_CHANNEL } : {}),
@@ -25,6 +31,7 @@ try {
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(`${server.origin}/online/`, { waitUntil: "networkidle" });
     await page.waitForFunction(() => document.documentElement.dataset.runtime === "ready");
+    await page.evaluate(() => window.BITS_DESKTOP_WINDOWS.open("settings"));
     const menu = page.locator(".app-menu").filter({ has: page.locator("#interface-theme-select") });
     const viewPicker = menu.locator(".theme-picker");
     await menu.locator(":scope > summary").click();
@@ -41,9 +48,9 @@ try {
     assert.equal(await page.locator("#settings-variant").inputValue(), "graphite");
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForFunction(() => document.documentElement.dataset.runtime === "ready");
+    await page.evaluate(() => window.BITS_DESKTOP_WINDOWS.open("settings"));
     assert.equal(await page.locator("#settings-theme").inputValue(), "aqua", "Theme survives reload");
     assert.equal(await page.locator("#settings-variant").inputValue(), "graphite", "Variant survives reload");
-    await page.evaluate(() => window.BITS_DESKTOP_WINDOWS.open("settings"));
     const settings = page.locator("#settings-window .theme-picker");
     await settings.locator(":scope > summary").click();
     assert.match(await settings.locator(":scope > summary").textContent(), /macOS \/ AQUA \/ GRAPHITE/);
@@ -85,6 +92,7 @@ try {
       const standaloneErrors = [];
       publicPage.on("pageerror", error => standaloneErrors.push(error.message));
       const revealControls = async () => {
+        if (path === "/professional/") await revealProfessionalAppearance(publicPage);
         if (path === "/boot/") await publicPage.locator("#endless-boot-settings-toggle").click();
         if (path === "/nowplaying/") {
           await publicPage.mouse.move(20, 20);
@@ -114,6 +122,7 @@ try {
       await revealControls();
       const peer = await standalone.newPage();
       await peer.goto(`${server.origin}/professional/`, { waitUntil: "networkidle" });
+      await revealProfessionalAppearance(peer);
       await chooseTheme(peer, peer.locator(".theme-picker"), "terminal");
       await publicPage.waitForFunction(() => document.documentElement.dataset.interfaceTheme === "terminal");
       assert.match(await picker.locator(":scope > summary").textContent(), /Terminals & retro computers \/ TERMINAL/);

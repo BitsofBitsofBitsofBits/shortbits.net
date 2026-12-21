@@ -111,9 +111,14 @@ try {
     const mainBefore = await page.locator("#main").boundingBox();
     runtimeRelease();
     await page.waitForLoadState("networkidle");
-    assert.equal(await page.locator(".profile-header-tools > .theme-picker").isVisible(), true);
+    assert.equal(await page.locator("#profile-theme-toggle").evaluate(button => button.hidden), false);
+    assert.equal(await page.locator("#profile-appearance").isVisible(), false);
     assert.equal((await page.locator("#main").boundingBox()).y, mainBefore.y,
       "Theme controls must hydrate without moving the main content");
+    const menuToggle = page.locator("#profile-menu-toggle");
+    if (await menuToggle.isVisible()) await menuToggle.click();
+    await page.locator("#profile-theme-toggle").click();
+    assert.equal(await page.locator("#profile-appearance .theme-picker").isVisible(), true);
     assert.deepEqual(errors, []);
     console.log(`PASS ${width}px: static-first content, stable featured refresh, lazy file explorer, portrait paint, and immediate queued controls`);
     await context.close();
