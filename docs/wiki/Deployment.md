@@ -187,6 +187,14 @@ the verified startup file. Verify that a service restart reads that exact file.
 
 Provisioning is a **manual privileged owner operation**, not a CI step:
 
+If the original deployment login is forgotten, manually run **Inspect persistent
+Caddy readiness**. It uses the existing protected SSH connection for read-only
+checks and reports only the numeric deployment UID, supported-path readiness and
+helper permission, never keys, hostnames, usernames or Caddyfile contents. An
+administrator can privately resolve that UID with `getent passwd UID` on the
+server. This identifies the existing account; it does not grant administrator
+access or provision the helper.
+
 1. Retain a private, independently accessible recovery copy of the actual
    startup configuration and service definition. Approve a maintenance/recovery
    window and check that the config contains only the supported site layout.

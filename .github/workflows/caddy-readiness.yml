@@ -1,0 +1,58 @@
+name: Inspect persistent Caddy readiness
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - name: Configure existing protected deployment connection
+        shell: bash
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_SSH_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Inspect paths and permission without changing the server
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 \
+            -p "$DEPLOY_PORT" -- "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'CHECK'
+          set -euo pipefail
+          printf 'deployment_uid=%s\n' "$(id -u)"
+          for path in /usr/bin/node /usr/bin/caddy /usr/local/sbin/shortbits-caddy-install; do
+            if test -x "$path"; then printf '%s executable=yes\n' "$path"
+            else printf '%s executable=no\n' "$path"; fi
+          done
+          for path in /etc/caddy/Caddyfile /usr/local/libexec/shortbits-caddy/install-caddy-config.mjs /usr/local/libexec/shortbits-caddy/update-caddy-csp.mjs; do
+            if test -r "$path"; then printf '%s readable=yes\n' "$path"
+            else printf '%s readable=no\n' "$path"; fi
+          done
+          if startup="$(systemctl show caddy --property=ExecStart --value 2>/dev/null)" && test -n "$startup"; then
+            if [[ "$startup" == *"--config /etc/caddy/Caddyfile"* && "$startup" != *"--resume"* ]]; then
+              echo 'supported_startup=yes'
+            else echo 'supported_startup=no'; fi
+          else echo 'supported_startup=unknown'; fi
+          if sudo -n -l /usr/local/sbin/shortbits-caddy-install >/dev/null 2>&1; then
+            echo 'no_password_helper_permission=yes'
+          else echo 'no_password_helper_permission=no'; fi
+          CHECK
