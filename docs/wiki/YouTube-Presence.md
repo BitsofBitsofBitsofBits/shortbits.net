@@ -35,14 +35,15 @@ supabase functions deploy spotify-now-playing --project-ref arjwrycitgobvlodmkeo
 
 ## Create and install a device token
 
-### Admin management (prepared, not yet deployed)
+### Admin management
 
-The separate candidate adds **Admin -> Tools -> YouTube devices**
-(`/admin/#/youtube-devices`). After separate rollout approval, install
-`supabase/prepared-migrations/20261221020000_admin_youtube_devices.sql`
-alongside the matching Admin assets. It depends on the already verified
-private owner allowlist. This prepared migration is excluded from automatic
-deployment; do not treat a frontend deployment as backend activation.
+Open **Admin -> Tools -> YouTube devices** (`/admin/#/youtube-devices`).
+The normal deployment applies
+`supabase/migrations/20261221020000_admin_youtube_devices.sql`
+before the matching Admin assets, after validation. It depends on the
+verified private owner allowlist. Confirm private full-database recovery
+readiness and owner Admin access before a rollout; a frontend-only deployment
+does not activate missing RPCs.
 
 An enabled, non-banned, explicitly allowlisted **owner** can create a named
 device, view creation/last-seen metadata, and revoke an exact device. An

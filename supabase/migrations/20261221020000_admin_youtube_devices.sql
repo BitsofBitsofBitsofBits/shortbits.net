@@ -1,4 +1,4 @@
--- Separate rollout approval required. Depends on the verified owner allowlist.
+-- Approved management rollout. Depends on the verified active owner allowlist.
 begin;
 
 create function public.youtube_presence_owner_authorize()

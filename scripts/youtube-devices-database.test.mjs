@@ -8,7 +8,7 @@ const migrations = await Promise.all([
   "migrations/20261026060000_youtube_session_continuity.sql",
   "migrations/20261026080000_youtube_channel_artwork.sql",
   "migrations/20261220235707_stage_site_editor_allowlist.sql",
-  "prepared-migrations/20261221020000_admin_youtube_devices.sql",
+  "migrations/20261221020000_admin_youtube_devices.sql",
 ].map(path => readFile(new URL(`../supabase/${path}`, import.meta.url), "utf8")));
 const owner = "00000000-0000-4000-8000-000000000001";
 const editor = "00000000-0000-4000-8000-000000000002";

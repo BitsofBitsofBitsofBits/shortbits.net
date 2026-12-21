@@ -90,6 +90,7 @@ jobs:
           node scripts/messages-browser.mjs --root .site-build
           node scripts/critical-css-browser.mjs --root .site-build
           node scripts/page-startup-browser.mjs --root .site-build
+          node scripts/youtube-devices-browser.mjs --root .site-build
 
       - name: Enforce pre-deployment performance budgets
         id: performance

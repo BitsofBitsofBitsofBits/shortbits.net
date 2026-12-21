@@ -34,15 +34,15 @@ initial presence migration is already applied.
 
 ## 2. Create a device token
 
-The separately prepared Admin-management candidate adds **Tools -> YouTube
-devices** at `/admin/#/youtube-devices`. This is not yet deployed: it requires
-separate approval for the prepared `20261221020000_admin_youtube_devices.sql`
-migration and matching Admin assets, with the verified private owner
-allowlist already installed. Only active allowlisted owners can create,
+Open **Tools -> YouTube devices** at `/admin/#/youtube-devices`.
+Deployment requires `supabase/migrations/20261221020000_admin_youtube_devices.sql`
+before the matching Admin assets, with the verified private owner allowlist
+already installed and private full-database recovery readiness confirmed.
+Only active allowlisted owners can create,
 list safe device metadata or revoke a specific device; signed-in non-owners
 and editors are denied server-side.
 
-Once released, create a named device there, copy its one-time token directly
+Create a named device there, copy its one-time token directly
 into the extension, and discard the UI copy. Navigation, refresh and sign-out
 clear it; lost tokens cannot be recovered. The Admin revoke confirmation
 identifies the exact device and clears its current server report/session,
@@ -82,8 +82,7 @@ for credential management, but their reports share a single public YouTube slot.
 
 ## 3. Load the extension
 
-The prepared Admin page includes **Download extension ZIP**. After that candidate
-is released, download and unzip it, then select the extracted
+The Admin page includes **Download extension ZIP**. Download and unzip it, then select the extracted
 `shortbits-youtube-presence` folder containing `manifest.json` for **Load
 unpacked**. Keep the extracted folder in place. The download contains only the
 reviewed runtime files and `INSTALL.txt`, not device tokens, privileged

@@ -1,30 +1,10 @@
 {
-  "release_id": "site-optimization-v1",
-  "version": "2.0.8",
+  "release_id": "admin-youtube-devices-v1",
+  "version": "2.0.9",
   "notes": [
     {
-      "title": "A lighter terminal, the same playground",
-      "summary": "Online paints with selected-theme first-screen styles, then loads optional windows and media features when needed. Shared visible-only clocks and paused background polling reduce unused work. Plain-language About, Projects, Blog and Contact links sit near the top; external profiles remain in an accessible secondary menu."
-    },
-    {
-      "title": "A clearer Professional profile",
-      "summary": "One Theme control retains the full appearance collection, a compact mobile menu keeps navigation reachable, and a factual selected-work preview appears before the full experience and education sections. Profile switching and printable resume access remain available."
-    },
-    {
-      "title": "Safer contact handling",
-      "summary": "Production contact verification fails closed when unavailable, binds verification to the approved site/action, and uses database-backed atomic visitor/global limits and duplicate-submission protection."
-    },
-    {
-      "title": "Persistent release and Admin safeguards",
-      "summary": "Admin and the visual writer use a pinned self-hosted Supabase client instead of a floating CDN dependency. Releases require an approved persistent Caddy installation path with saved-file verification and rollback; transient-only reloads no longer count as success. HSTS is host-scoped without subdomain or preload commitments."
-    },
-    {
-      "title": "Private editorial access",
-      "summary": "Separately approved database restrictions require an explicitly allowlisted active owner/editor for private editorial tables and authoring/history/backup operations. Public eligible reads and backend ingestion remain supported. Last-owner safeguards protect allowlist changes; public signup and MFA settings are unchanged."
-    },
-    {
-      "title": "Live RSS prepared, not activated",
-      "summary": "A prepared optional live endpoint preserves /blog/feed.xml subscribers and stable item identity while following eligible published revisions and due schedules. Backend failures return explicit non-cacheable errors. Production activation remains off: the current feed, search, sitemap and no-JavaScript snapshots still require deployment."
+      "title": "YouTube extension pairing in Admin",
+      "summary": "Active allowlisted owners can create named YouTube Presence devices, copy a one-time token directly into the extension, inspect safe creation/last-seen metadata and confirm revocation of an exact device. Download extension ZIP includes the reviewed runtime source and an unzip/Load unpacked guide, without device tokens or privileged credentials; it is not a signed/store-installed extension. Only token hashes are stored, and tokens cannot be retrieved again; navigation, refresh and sign-out clear the UI copy. Revocation serializes with reporting and removes the revoked device's current signal without disrupting another device's playback."
     }
   ]
 }
