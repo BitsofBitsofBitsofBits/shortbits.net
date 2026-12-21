@@ -19,8 +19,12 @@
       "summary": "Admin and the visual writer use a pinned self-hosted Supabase client instead of a floating CDN dependency. Releases require an approved persistent Caddy installation path with saved-file verification and rollback; transient-only reloads no longer count as success. HSTS is host-scoped without subdomain or preload commitments."
     },
     {
+      "title": "Private editorial access",
+      "summary": "Separately approved database restrictions require an explicitly allowlisted active owner/editor for private editorial tables and authoring/history/backup operations. Public eligible reads and backend ingestion remain supported. Last-owner safeguards protect allowlist changes; public signup and MFA settings are unchanged."
+    },
+    {
       "title": "Live RSS prepared, not activated",
-      "summary": "A prepared optional live endpoint preserves /blog/feed.xml subscribers and stable item identity while following eligible published revisions and due schedules. Backend failures return explicit non-cacheable errors. Production activation remains off: the current feed, search, sitemap and no-JavaScript snapshots still require deployment. Owner-only database restrictions also remain staged for a separately approved rollout."
+      "summary": "A prepared optional live endpoint preserves /blog/feed.xml subscribers and stable item identity while following eligible published revisions and due schedules. Backend failures return explicit non-cacheable errors. Production activation remains off: the current feed, search, sitemap and no-JavaScript snapshots still require deployment."
     }
   ]
 }

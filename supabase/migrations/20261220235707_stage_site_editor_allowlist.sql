@@ -1,4 +1,4 @@
--- Preparation only. No existing policy or application RPC is changed here.
+-- Approved staging only. No existing policy or application RPC is changed here.
 -- Apply separately from enforcement, then seed independently verified identities
 -- privately through trusted SQL. Never infer ownership from existing accounts.
 begin;

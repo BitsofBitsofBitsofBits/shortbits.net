@@ -182,32 +182,26 @@ range covers several years and is its closest available equivalent to all-time
 history. The response is cached in the browser, Edge Function, and CDN for five
 minutes, so it does not change the now-playing poll rate.
 
-## Prepared owner/editor database authorization (separate rollout)
+## Owner/editor database authorization
 
 Closing public signup and restricting existing authenticated sessions are
-**separate changes**. The prepared migrations below have only been tested
-locally; this section is not deployment approval or evidence that any real
-account is an owner. Closing signup does not revoke existing sessions or repair
+**separate changes**. The empty allowlist staging was approved and applied on
+December 20; enforcement was separately approved and applied on December 21 UTC
+after private owner seed, sign-in and recovery confirmation. This section is not evidence
+that any real account is an owner. Closing signup does not revoke existing sessions or repair
 the previous authenticated-wide database policies.
 
 ### Staging and identity prerequisites
 
-Both SQL files live in `supabase\prepared-migrations\`, **outside**
-`supabase\migrations\`. Normal `supabase db push` does not discover or apply
-them, and normal releases do not depend on activating editor enforcement.
-Leave both there until their individual rollout approvals; never promote both
-into the automatic migration directory together. Owner sign-in is currently
-unverified/unavailable: recover and verify it before enforcement. No signup
-closure or production authorization change is implied by this preparation.
+Both approved migrations are tracked in `supabase\migrations\` with their actual
+applied versions. Existing deployments skip those completed versions. A new
+database must still stop between staging and enforcement to privately seed and
+verify owners; an unseeded blanket replay fails closed at enforcement.
+No signup closure is implied by these database restrictions.
 
-1. Obtain approval for the preparation migration
-   `supabase\prepared-migrations\20261211020000_stage_site_editor_allowlist.sql`.
-   An approved operator may copy **only that file** into the migration runner's
-   `supabase\migrations\` directory or apply only its SQL through the approved
-   dashboard, maintaining the
-   migration history. All earlier reviewed migrations (including private blog
-   drafts/taxonomy/recycle and atomic contact submission) must already be
-   present. It creates an empty, non-API `site_editor_private.editors`
+1. Approved preparation is recorded in
+   `supabase\migrations\20261220235707_stage_site_editor_allowlist.sql`.
+   It creates an empty, non-API `site_editor_private.editors`
    table and `public.is_site_editor()`; it does not change existing access.
 2. Independently confirm the known owner's exact **Supabase Auth user UUID**
    through a private, trusted administrative channel and a successful owner
@@ -229,20 +223,21 @@ closure or production authorization change is implied by this preparation.
    backup. Use a disposable/local environment to rehearse owner sign-in and
    editing, a noneditor's denial, public reads and backend ingestion.
 5. Obtain **separate enforcement approval** before applying
-   `supabase\prepared-migrations\20261211021000_enforce_site_editor_allowlist.sql`.
+   `supabase\migrations\20261221000605_enforce_site_editor_allowlist.sql`
+   to a new database.
    Only after seed verification, successful owner sign-in and recovery checks,
-   an approved operator may copy that file into the migration runner's directory
-   or apply its SQL through the approved dashboard, maintaining migration history.
+   an approved operator may apply its SQL through the approved migration runner
+   or trusted administrative tool, maintaining migration history.
    It locks the allowlist,
    rejects an empty/no-active-owner seed or any invalid enabled seed, and
    performs all enforcement changes in one transaction. Failure must roll back
    the whole transaction; it must not be bypassed by removing the preflight.
-   Keep enforcement outside the automatic directory during staging: the required
-   private seed/verification/approval checkpoint is between the two operations.
+   Do not run automatic migrations through enforcement during a new installation:
+   the private seed/verification/approval checkpoint is between the two operations.
 
 No sign-in, recovery, OAuth/provider, password, session-lifetime or MFA
-configuration is changed. No MFA enrollment or actual ownership has been
-verified by these files. If MFA enforcement is desired, first verify enrollment
+configuration is changed. User-confirmed private owner verification is not MFA
+verification. If MFA enforcement is desired, first verify enrollment
 and recovery separately; these migrations deliberately do not require an
 unconfirmed factor.
 
@@ -306,8 +301,8 @@ Run the synthetic authorization regression suite with:
 node --test scripts\site-editor-authorization.test.mjs
 ```
 
-It checks that both prepared files are absent from the automatic migration
-inventory, then explicitly loads them from `supabase\prepared-migrations\`.
+It checks the tracked applied order, then explicitly separates staging, private
+synthetic owner seeding and enforcement.
 It replays the migration history in local PGlite with synthetic Auth identities
 and gateway/storage stubs, testing owner/editor workflows, nonowner and stale
 sessions, anon/service separation, lockout/preflight rollback, private helpers,

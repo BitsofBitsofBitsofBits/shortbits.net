@@ -102,8 +102,9 @@ by `scripts/build-admin-client.mjs` into a same-origin browser asset during ever
 site build. Source-only dependency updates must regenerate the bundle; no CDN
 fallback is used. The approved grouped optimization notes are promoted to
 `releases/changelog.json` for release 2.0.8. Existing publication receipts and
-historical notes remain intact; optional RSS activation and owner-only policy
-enforcement are not part of this rollout.
+historical notes remain intact. Optional RSS activation remains off; owner-only
+policy enforcement was separately approved after private identity and recovery
+verification and is tracked at its actual applied migration version.
 
 Run `node --test scripts/blog-views.test.mjs scripts/blog-client.test.mjs scripts/build-content.test.mjs`
 for anonymous blog views: database permissions/publication, daily receipt

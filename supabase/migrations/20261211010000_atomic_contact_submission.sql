@@ -1,4 +1,4 @@
--- Prepared for reviewed deployment; never run automatically against production.
+-- Reviewed release requires confirmed recovery and contact configuration.
 begin;
 
 alter table public.contact_rate_limits

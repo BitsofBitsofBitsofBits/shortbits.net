@@ -294,7 +294,7 @@ jobs:
         shell: bash
         run: |
           supabase link --yes --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
-          supabase db push --yes --linked --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --yes --linked --include-all --password "$SUPABASE_DB_PASSWORD"
 
       # The atomic submission RPC must exist before the updated function can accept messages.
       # During this transition the old function fails closed; no direct-insert fallback is allowed.

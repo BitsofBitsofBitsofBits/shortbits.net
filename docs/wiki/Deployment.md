@@ -40,6 +40,10 @@ The job deploys `contact-message`, `creator-videos`, `creator-twitch`,
 `spotify-now-playing`, `youtube-presence`, and `hardware-sync`. It runs
 `supabase db push` before deploying the updated `contact-message`: the
 `20261211010000_atomic_contact_submission.sql` RPC must exist first.
+The approved owner-authorization migrations were applied separately and are
+tracked at their actual versions. `--include-all` also applies the older reviewed
+contact migration when those newer versions are already recorded; it does not
+repair or discard migration history. Review the pending inventory before release.
 The old contact function fails closed during this short transition; coordinate
 an approved contact maintenance window and recovery plan. Do not restore
 anonymous direct inserts as a workaround. Missing required credentials or

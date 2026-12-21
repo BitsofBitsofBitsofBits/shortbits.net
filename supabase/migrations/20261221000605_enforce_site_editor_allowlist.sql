@@ -1,5 +1,5 @@
--- SEPARATE APPROVAL REQUIRED. Stage 020000 and privately confirm/seed owners
--- first. An empty, disabled, deleted, or banned seed aborts this entire migration.
+-- Separately approved enforcement after stage 20261220235707 and private
+-- owner verification. Empty, disabled, deleted, or banned seeds abort atomically.
 begin;
 
 lock table site_editor_private.editors in share row exclusive mode;

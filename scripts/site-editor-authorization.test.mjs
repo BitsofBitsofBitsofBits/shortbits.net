@@ -5,12 +5,10 @@ import { readFile, readdir } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { rpc, save, publish, snapshot, nonce, future } from "./blog-drafts-db-helper.mjs";
 
-const staging = "20261211020000_stage_site_editor_allowlist.sql";
-const enforcement = "20261211021000_enforce_site_editor_allowlist.sql";
+const staging = "20261220235707_stage_site_editor_allowlist.sql";
+const enforcement = "20261221000605_enforce_site_editor_allowlist.sql";
 const directory = new URL("../supabase/migrations/", import.meta.url);
-const preparedDirectory = new URL("../supabase/prepared-migrations/", import.meta.url);
-const migrate = async (db, name) => db.exec(await readFile(new URL(name,
-  name === staging || name === enforcement ? preparedDirectory : directory), "utf8"));
+const migrate = async (db, name) => db.exec(await readFile(new URL(name, directory), "utf8"));
 const denied = /permission denied|Authorized site editor required|row-level security/;
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 
@@ -74,13 +72,11 @@ const trash = (db, state) => rpc(db, "trash_blog_post",
   [state.draft_id, state.version, state.live?.updated_at ?? null, nonce()]);
 const count = async (db, table) => (await db.query(`select count(*)::int as n from ${table}`)).rows[0].n;
 
-test("owner authorization migrations remain outside the normal db push inventory", async () => {
+test("separately approved authorization migrations are tracked in applied order", async () => {
   const automatic = await readdir(directory);
-  const prepared = await readdir(preparedDirectory);
-  for (const name of [staging, enforcement]) {
-    assert.ok(!automatic.includes(name), `${name} must require explicit operator promotion`);
-    assert.ok(prepared.includes(name));
-  }
+  assert.ok(automatic.includes(staging));
+  assert.ok(automatic.includes(enforcement));
+  assert.ok(staging < enforcement);
 });
 
 test("staging changes no existing authorization; enforcement rolls back without valid explicit owners", async (t) => {
