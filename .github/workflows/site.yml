@@ -168,7 +168,8 @@ jobs:
         if: steps.credentials.outputs.ready == 'true'
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.7.0
+          github-token: ${{ github.token }}
 
       - name: Sync Edge Function secrets
         if: steps.credentials.outputs.ready == 'true'
