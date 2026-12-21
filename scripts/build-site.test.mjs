@@ -48,6 +48,7 @@ test("build preserves page routes and organized assets without shipping reposito
       "online/scripts/startup.js", "online/styles/site.css", "online/scripts/arcade.js",
       "online/scripts/achievements.js", "online/scripts/cobits.js", "online/scripts/fake-desktop.js",
       "admin/scripts/admin.js", "admin/styles/admin.css", "boot/scripts/endless-boot.js",
+      "admin/downloads/shortbits-youtube-presence.zip",
       "blog/scripts/blog.js", "professional/scripts/profile.js",
       "professional/resume/scripts/resume.js", "not-found/scripts/not-found.js", "useless/scripts/useless.js",
     ]) assert.ok((await stat(join(directory, path))).isFile(), path);

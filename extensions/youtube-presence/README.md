@@ -82,6 +82,15 @@ for credential management, but their reports share a single public YouTube slot.
 
 ## 3. Load the extension
 
+The prepared Admin page includes **Download extension ZIP**. After that candidate
+is released, download and unzip it, then select the extracted
+`shortbits-youtube-presence` folder containing `manifest.json` for **Load
+unpacked**. Keep the extracted folder in place. The download contains only the
+reviewed runtime files and `INSTALL.txt`, not device tokens, privileged
+credentials, fixtures or the rest of this repository. It is source for Chromium
+120+, not a signed or store-installed extension; it does not install itself.
+The source-checkout instructions below remain supported.
+
 1. Open `chrome://extensions`, `edge://extensions`, or `brave://extensions`.
 2. Enable **Developer mode**, choose **Load unpacked**, and select this
    `extensions\youtube-presence` folder (the folder containing `manifest.json`).

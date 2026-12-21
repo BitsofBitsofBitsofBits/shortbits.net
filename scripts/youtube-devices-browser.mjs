@@ -9,6 +9,10 @@ const args = process.argv.slice(2);
 const option = name => args.includes(name) ? args[args.indexOf(name) + 1] : null;
 const root = resolve(option("--root") || ".");
 const screenshots = option("--screenshots");
+const requestedPort = option("--port");
+if (requestedPort !== null && (!/^\d+$/.test(requestedPort) || Number(requestedPort) < 1 || Number(requestedPort) > 65535)) {
+  throw new Error("--port requires an integer from 1 to 65535.");
+}
 const fixture = `(() => {
   window.SUPABASE_CONFIG = { url: location.origin, anonKey: "synthetic-not-a-key" };
   const ids = [1, 2].map(n => "00000000-0000-4000-8000-" + String(n).padStart(12, "0"));
@@ -73,7 +77,10 @@ const server = createServer(async (request, response) => {
     response.writeHead(500).end("Synthetic preview unavailable");
   }
 });
-await new Promise(resolveListening => server.listen(0, "127.0.0.1", resolveListening));
+await new Promise((resolveListening, reject) => {
+  server.once("error", reject);
+  server.listen(requestedPort === null ? 0 : Number(requestedPort), "127.0.0.1", resolveListening);
+});
 const origin = `http://127.0.0.1:${server.address().port}`;
 const close = async () => {
   await new Promise(resolveClosed => { server.close(resolveClosed); server.closeAllConnections(); });
@@ -95,6 +102,17 @@ if (args.includes("--preview")) {
       page.on("pageerror", error => errors.push(error.message));
       await page.goto(`${origin}/admin/#/youtube-devices`);
       await page.locator("#youtube-device-list li").nth(1).waitFor({ state: "visible" });
+      const downloadLink = page.getByRole("link", { name: "Download extension ZIP" });
+      await downloadLink.focus();
+      const downloaded = page.waitForEvent("download");
+      await page.keyboard.press("Enter");
+      const download = await downloaded;
+      assert.equal(download.suggestedFilename(), "shortbits-youtube-presence.zip");
+      assert.equal(await download.failure(), null);
+      const archiveResponse = await fetch(new URL(await downloadLink.getAttribute("href"), origin));
+      assert.equal(archiveResponse.status, 200);
+      assert.match(archiveResponse.headers.get("content-type"), /application\/zip/);
+      assert.equal(Buffer.from(await archiveResponse.arrayBuffer()).readUInt32LE(0), 0x04034b50);
       const token = page.locator("#youtube-device-token");
       const create = page.locator("#youtube-device-create");
       const status = page.locator("#youtube-device-status");
@@ -180,7 +198,7 @@ if (args.includes("--preview")) {
         assert.equal(await token.evaluate(input => input.value.length), 0);
         await page.screenshot({ path: join(resolve(screenshots), `youtube-devices-${width}.png`), fullPage: true });
       }
-      console.log(`PASS ${width}px: owner-only states, one-time copy, errors, exact revoke, navigation/sign-out races, and accessibility`);
+      console.log(`PASS ${width}px: ZIP download, owner-only states, one-time copy, errors, exact revoke, navigation/sign-out races, and accessibility`);
       await context.close();
     }
   } finally {

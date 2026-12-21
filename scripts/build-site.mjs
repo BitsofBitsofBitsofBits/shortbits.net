@@ -13,6 +13,7 @@ import { filterCssForMarkup } from "./build-theme-css.mjs";
 import { buildFeaturedProject } from "./build-featured-project.mjs";
 import { buildBlogWriter } from "./build-blog-writer.mjs";
 import { buildAdminClient } from "./build-admin-client.mjs";
+import { buildYouTubeExtension } from "./build-youtube-extension.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export async function filesUnder(directory) {
@@ -276,6 +277,7 @@ export async function buildSite(output, contentInput, resumeInput) {
   if ((await readdir(destination)).length) throw new Error("Build output must be an empty directory.");
   await buildBlogWriter();
   await buildAdminClient();
+  await buildYouTubeExtension();
   const themeBuild = spawnSync(process.execPath, [join(root, "scripts", "build-theme-css.mjs")], { stdio: "inherit" });
   if (themeBuild.error) throw themeBuild.error;
   if (themeBuild.status !== 0) throw new Error(`Shared theme CSS generation failed (exit ${themeBuild.status}).`);

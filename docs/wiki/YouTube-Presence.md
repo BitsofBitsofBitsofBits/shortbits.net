@@ -50,6 +50,16 @@ allowlisted editor without owner access cannot use these RPCs. Browser roles
 cannot read the underlying token table, and lists return neither tokens nor
 hashes.
 
+**Download extension ZIP** provides the reviewed runtime source and a short
+`INSTALL.txt` guide, without device tokens, privileged credentials, test fixtures
+or repository tooling. Unzip it into a folder you will keep. On
+`chrome://extensions`, `edge://extensions` or `brave://extensions`, enable
+**Developer mode**, choose **Load unpacked**, and select the extracted
+`shortbits-youtube-presence` folder containing `manifest.json`. This is not a
+signed extension or an automatic/store installation. The ZIP is regenerated
+from an explicit asset allowlist by the normal site build; it retains the
+extension's required public endpoint/publishable configuration.
+
 Enter a private device name and choose **Create device token**. The masked
 token can be shown or copied once from that creation response. Paste it
 directly into the extension, then choose **Discard token here**. Clipboard
@@ -178,6 +188,7 @@ from its stored hash.
 ```powershell
 node --test scripts\youtube-extension.test.mjs scripts\youtube-presence-database.test.mjs scripts\live-widgets.test.mjs supabase\functions\youtube-presence\youtube-presence.test.mjs supabase\functions\spotify-now-playing\spotify.test.mjs
 node --test scripts\youtube-devices-database.test.mjs scripts\site-editor-authorization.test.mjs
+node --test scripts\build-youtube-extension.test.mjs
 node scripts\youtube-devices-browser.mjs --root .
 npx playwright install chromium
 node scripts\youtube-extension-browser.mjs
