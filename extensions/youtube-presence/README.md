@@ -34,6 +34,24 @@ initial presence migration is already applied.
 
 ## 2. Create a device token
 
+The separately prepared Admin-management candidate adds **Tools -> YouTube
+devices** at `/admin/#/youtube-devices`. This is not yet deployed: it requires
+separate approval for the prepared `20261221020000_admin_youtube_devices.sql`
+migration and matching Admin assets, with the verified private owner
+allowlist already installed. Only active allowlisted owners can create,
+list safe device metadata or revoke a specific device; signed-in non-owners
+and editors are denied server-side.
+
+Once released, create a named device there, copy its one-time token directly
+into the extension, and discard the UI copy. Navigation, refresh and sign-out
+clear it; lost tokens cannot be recovered. The Admin revoke confirmation
+identifies the exact device and clears its current server report/session,
+without stopping another device's current playback. Already-open public
+pages update on their next poll. A failed clipboard copy shows manual-copy
+guidance rather than claiming success.
+
+The existing SQL route remains available:
+
 In this project's **Supabase SQL Editor**, run:
 
 ```sql

@@ -35,6 +35,39 @@ supabase functions deploy spotify-now-playing --project-ref arjwrycitgobvlodmkeo
 
 ## Create and install a device token
 
+### Admin management (prepared, not yet deployed)
+
+The separate candidate adds **Admin -> Tools -> YouTube devices**
+(`/admin/#/youtube-devices`). After separate rollout approval, install
+`supabase/prepared-migrations/20261221020000_admin_youtube_devices.sql`
+alongside the matching Admin assets. It depends on the already verified
+private owner allowlist. This prepared migration is excluded from automatic
+deployment; do not treat a frontend deployment as backend activation.
+
+An enabled, non-banned, explicitly allowlisted **owner** can create a named
+device, view creation/last-seen metadata, and revoke an exact device. An
+allowlisted editor without owner access cannot use these RPCs. Browser roles
+cannot read the underlying token table, and lists return neither tokens nor
+hashes.
+
+Enter a private device name and choose **Create device token**. The masked
+token can be shown or copied once from that creation response. Paste it
+directly into the extension, then choose **Discard token here**. Clipboard
+failure selects the token for manual copying and reports failure honestly.
+Refreshing, navigating or signing out clears the UI copy; it cannot be
+retrieved again. Discarding the UI copy does **not** revoke the paired device.
+
+Revoke identifies the name and device suffix before confirmation. The
+server serializes revocation with extension reporting, invalidates the
+credential and removes that device's current presence/session without
+disturbing another device's current playback. An already-open public page
+reflects removal at its next poll; this is not a pushed browser update.
+After an uncertain creation/revocation response, refresh before retrying;
+revoke a newly created device whose token was lost instead of duplicating it.
+Existing SQL creation and extension storage/pairing remain supported.
+
+### Existing SQL route
+
 In the correct project's **Supabase SQL Editor**, run:
 
 ```sql
@@ -144,6 +177,8 @@ from its stored hash.
 
 ```powershell
 node --test scripts\youtube-extension.test.mjs scripts\youtube-presence-database.test.mjs scripts\live-widgets.test.mjs supabase\functions\youtube-presence\youtube-presence.test.mjs supabase\functions\spotify-now-playing\spotify.test.mjs
+node --test scripts\youtube-devices-database.test.mjs scripts\site-editor-authorization.test.mjs
+node scripts\youtube-devices-browser.mjs --root .
 npx playwright install chromium
 node scripts\youtube-extension-browser.mjs
 node scripts\media-player-browser.mjs --root .site-build

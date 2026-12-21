@@ -2762,6 +2762,7 @@ async function showInbox() {
     loadHardwareDevices(),
     loadBlogPosts(),
     loadShortLinks(),
+    youtubeDeviceTokens.refresh(),
   ]);
   window.dispatchEvent(new CustomEvent("admin:authenticated"));
 }
@@ -2770,6 +2771,7 @@ function showLogin() {
   blogAuthEpoch++;
   resetBlogEditor(); blogAdminList.replaceChildren();
   blogRecycleBin?.clear();
+  youtubeDeviceTokens?.clear();
   blogPostsLoadSequence += 1;
   window.BITS_PUBLISHING_UI.clear();
   inboxView.hidden = true;
@@ -2781,6 +2783,7 @@ function showLogin() {
 
 let adminClient;
 let blogRecycleBin;
+let youtubeDeviceTokens;
 
 try {
   adminClient = window.createSiteSupabaseClient();
@@ -2795,6 +2798,14 @@ try {
 }
 
 if (adminClient) {
+  youtubeDeviceTokens = window.BITS_YOUTUBE_DEVICES.mount({
+    root: document.querySelector("#youtube-devices-editor"),
+    rpc: async (name, args) => {
+      const { data, error } = await adminClient.rpc(name, args);
+      if (error) throw Object.assign(new Error("YouTube device request failed"), { code: error.code });
+      return data;
+    },
+  });
   blogRecycleBin = window.BITS_BLOG_RECYCLE_BIN.mount({
     root: document.querySelector("#blog-recycle-bin"),
     rpc: async (name, args) => {

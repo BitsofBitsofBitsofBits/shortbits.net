@@ -1211,6 +1211,10 @@ body.admin-center.ac-panel-open {
   background: var(--ac-surface);
 }
 
+.admin-center #youtube-device-output[hidden] {
+  display: none;
+}
+
 .admin-center .hardware-import-steps {
   color: var(--ac-ink);
   line-height: 22px;

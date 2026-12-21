@@ -29,6 +29,7 @@
     <script src="/shared/scripts/social-links.js?v=social-1" defer></script>
     <script src="/shared/scripts/theme-picker.js?v=picker-1" defer></script>
     <script src="/admin/scripts/blog-recycle-bin.js" defer></script>
+    <script src="/admin/scripts/youtube-devices.js" defer></script>
     <script src="/admin/scripts/admin.js?v=admin-35" defer></script>
     <script src="/admin/scripts/admin-backup.js?v=backup-3" defer></script>
     <script src="/shared/scripts/boot-message-generator.js?v=boot-generator-1" defer></script>
@@ -634,6 +635,22 @@
             <button id="hardware-submit" type="submit">&gt; SAVE_HARDWARE</button>
           </form>
           <p id="hardware-admin-status" class="form-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section id="youtube-devices-editor" class="profile-editor" aria-labelledby="youtube-devices-heading" hidden>
+          <div class="section-label"><h2 id="youtube-devices-heading">YouTube Presence devices</h2></div>
+          <p class="blog-markdown-help">Owners can pair the ShortBits YouTube Presence extension here. Use a private device name. Tokens are shown only on creation; only their hashes are stored. If a token is lost, revoke its device and create a new one.</p>
+          <form class="admin-form">
+            <label><span>Device name</span><input id="youtube-device-name" maxlength="80" required autocomplete="off" placeholder="My desktop browser"></label>
+            <div class="repeatable-admin-actions"><button id="youtube-device-create" type="submit">Create device token</button><button id="youtube-device-refresh" type="button">Refresh devices</button></div>
+          </form>
+          <div id="youtube-device-output" class="admin-form" hidden>
+            <label><span>One-time token (paste directly into the extension)</span><input id="youtube-device-token" type="password" readonly autocomplete="off" spellcheck="false"></label>
+            <div class="repeatable-admin-actions"><button id="youtube-device-reveal" type="button">Show token</button><button id="youtube-device-copy" type="button">Copy token</button><button id="youtube-device-discard" type="button">Discard token here</button></div>
+            <p class="blog-markdown-help">Refresh, navigation and sign-out clear this copy. Discarding here does not revoke the device. The token cannot be fetched again.</p>
+          </div>
+          <p id="youtube-device-status" class="form-status" role="status" aria-live="polite"></p>
+          <ul id="youtube-device-list" class="hardware-devices"></ul>
         </section>
 
         <section id="blog-editor" class="profile-editor" aria-labelledby="blog-editor-heading" data-admin-default-view="posts">
